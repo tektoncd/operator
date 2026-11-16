@@ -117,6 +117,7 @@ spec:
   signers.kms.auth.token-path: #value
   signers.kms.auth.oidc.path: #value
   signers.kms.auth.oidc.role: #value
+  signers.kms.auth.oidc.token-path: #value (path to the file holding the JWT token used for OIDC authentication, default: /var/run/secrets/kubernetes.io/serviceaccount/token)
   signers.kms.auth.spire.sock: #value
   signers.kms.auth.spire.audience: #value
   transparency.enabled: #value (boolean - true/false)
