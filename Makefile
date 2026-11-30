@@ -223,6 +223,12 @@ lint-yaml: ${YAML_FILES} ## runs yamllint on all yaml files
 	@echo "Linting yaml files..."
 	@yamllint -c .yamllint $(YAML_FILES)
 
+# Fails on breaking CRD OpenAPI changes vs a git baseline (sigs.k8s.io/crdify).
+# Baseline: COMPAT_BASELINE_REF, else PULL_BASE_SHA, else upstream/main, else main.
+.PHONY: verify-crd-compat
+verify-crd-compat: ## fail on breaking CRD schema changes vs baseline
+	$Q ./hack/verify-crd-compat.sh
+
 
 # Prerequisite: docker [or] podman and kind
 # this will deploy a local registry using docker and create a kind cluster
