@@ -107,27 +107,23 @@ func migrateNamespaceSyncParams(tc *TektonConfig) {
 	for _, p := range tc.Spec.Params {
 		switch p.Name {
 		case "createRbacResource":
-			if ns.CreatePipelineSA == nil {
-				ns.CreatePipelineSA = ptr.Bool(masterRBACEnabled)
-			}
+			// Always apply: an explicit legacy param is user intent and must
+			// override previously-defaulted typed fields (nil-only apply left
+			// createRbacResource=false as a no-op once NamespaceSync was
+			// defaulted to true — SRVKP-15914).
+			ns.CreatePipelineSA = ptr.Bool(masterRBACEnabled)
 			if !masterRBACEnabled {
 				// createRbacResource=false disabled all per-namespace RBAC in the
 				// old implementation. Carry that forward to the typed fields.
-				if ns.CreateSCCRoleBinding == nil {
-					ns.CreateSCCRoleBinding = ptr.Bool(false)
-				}
-				if ns.CreateEditRoleBinding == nil {
-					ns.CreateEditRoleBinding = ptr.Bool(false)
-				}
+				ns.CreateSCCRoleBinding = ptr.Bool(false)
+				ns.CreateEditRoleBinding = ptr.Bool(false)
 			}
 		case "createCABundleConfigMaps":
-			if ns.CreateCABundles == nil {
-				ns.CreateCABundles = ptr.Bool(p.Value != "false")
-			}
+			ns.CreateCABundles = ptr.Bool(p.Value != "false")
 		case "legacyPipelineRbac":
 			// legacyPipelineRbac only had effect when createRbacResource was
 			// enabled; the master switch took precedence when it was false.
-			if masterRBACEnabled && ns.CreateEditRoleBinding == nil {
+			if masterRBACEnabled {
 				ns.CreateEditRoleBinding = ptr.Bool(p.Value != "false")
 			}
 		default:
