@@ -1174,8 +1174,8 @@ github.com/tchap/go-patricia/v2 v2.3.3 h1:xfNEsODumaEcCcY3gI0hYPZ/PcpVv5ju6RMAhg
 github.com/tchap/go-patricia/v2 v2.3.3/go.mod h1:VZRHKAb53DLaG+nA9EaYYiaEx6YztwDlLElMsnSHD4k=
 github.com/tektoncd/pipeline v1.18.0 h1:guGm2fIgI0GGzmbliy/Cqr5eMQAH6JXqMlMxKsOJq6Q=
 github.com/tektoncd/pipeline v1.18.0/go.mod h1:BTmaC68LcXHKAWtR6ldBdye94AEVguQ7Ml6DEZvBUFQ=
-github.com/tektoncd/plumbing v0.0.0-20250805154627-25448098dea2 h1:v4UPEbe6MEto5i4ELtiXWBxUAUIAWL5U1DznfPhi4WE=
-github.com/tektoncd/plumbing v0.0.0-20250805154627-25448098dea2/go.mod h1:BC6F3DlZc+wpUT9YcwG9MoSfb4tUiH2olB9xYoIsB4I=
+github.com/tektoncd/plumbing v0.0.0-20261124100939-0f4855f03705 h1:wTYbJxH4pmRFX890/BjhUPEAfHFVPHmNpKZ/9mhT1T4=
+github.com/tektoncd/plumbing v0.0.0-20261124100939-0f4855f03705/go.mod h1:ZEuDh7FdtQcRyO/aIITICkVdyHvmNRuvrJ/zQTbran4=
 github.com/tektoncd/pruner v0.4.4 h1:KC8enQbnAz6/E/Z6fnpJCnkCXXGTjnyCldrWuAb3d9Q=
 github.com/tektoncd/pruner v0.4.4/go.mod h1:LGoDotkiiYit3B1lH+Xu/ihBHYJQ1zg5qrcNa+MVLv8=
 github.com/tektoncd/triggers v0.38.0 h1:VAe/Ni0KxCI3iqpfcKBGN04nk4Jo4nD7c94GsmKoUHE=

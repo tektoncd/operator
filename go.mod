@@ -21,7 +21,7 @@ require (
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
 	github.com/tektoncd/pipeline v1.18.0
-	github.com/tektoncd/plumbing v0.0.0-20250805154627-25448098dea2
+	github.com/tektoncd/plumbing v0.0.0-20261124100939-0f4855f03705
 	github.com/tektoncd/pruner v0.4.4
 	github.com/tektoncd/tekton-kueue v0.4.0
 	github.com/tektoncd/triggers v0.38.0
