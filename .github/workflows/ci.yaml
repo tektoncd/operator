@@ -151,6 +151,27 @@ jobs:
     - name: generated
       run: |
         ./hack/verify-codegen.sh
+  crd-compat:
+    needs: [build]
+    name: CRD compatibility
+    runs-on: ubuntu-latest
+    # A PR base is the only meaningful baseline here; pushes to main are
+    # already gated by the PR that introduced them.
+    if: ${{ github.event_name == 'pull_request' }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        # Full history so the PR base commit is available as a local ref.
+        fetch-depth: 0
+        persist-credentials: false
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+      with:
+        go-version-file: "go.mod"
+    - name: verify crd compatibility
+      env:
+        COMPAT_BASELINE_REF: ${{ github.event.pull_request.base.sha }}
+      run: |
+        make verify-crd-compat
   multi-arch-build:
     needs: [build]
     name: Multi-arch build
@@ -185,7 +206,7 @@ jobs:
     uses: ./.github/workflows/helm-chart.yaml
   ci-summary:
     name: CI summary
-    needs: [build, linting, tests, generated, multi-arch-build, e2e-tests, helm-chart]
+    needs: [build, linting, tests, generated, crd-compat, multi-arch-build, e2e-tests, helm-chart]
     runs-on: ubuntu-latest
     if: always()
     steps:
@@ -196,6 +217,7 @@ jobs:
           "linting=${NEEDS_LINTING_RESULT}"
           "tests=${NEEDS_TESTS_RESULT}"
           "generated=${NEEDS_GENERATED_RESULT}"
+          "crd-compat=${NEEDS_CRD_COMPAT_RESULT}"
           "multi-arch-build=${NEEDS_MULTI_ARCH_BUILD_RESULT}"
           "e2e-tests=${NEEDS_E2E_TESTS_RESULT}"
           "helm-chart=${NEEDS_HELM_CHART_RESULT}"
@@ -219,6 +241,7 @@ jobs:
         NEEDS_LINTING_RESULT: ${{ needs.linting.result }}
         NEEDS_TESTS_RESULT: ${{ needs.tests.result }}
         NEEDS_GENERATED_RESULT: ${{ needs.generated.result }}
+        NEEDS_CRD_COMPAT_RESULT: ${{ needs.crd-compat.result }}
         NEEDS_MULTI_ARCH_BUILD_RESULT: ${{ needs.multi-arch-build.result }}
         NEEDS_E2E_TESTS_RESULT: ${{ needs.e2e-tests.result }}
         NEEDS_HELM_CHART_RESULT: ${{ needs.helm-chart.result }}
