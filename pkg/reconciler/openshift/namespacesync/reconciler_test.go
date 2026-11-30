@@ -878,6 +878,45 @@ func TestEnsureSCCRoleBinding_DeletesLeftoverRoleWhenNoAnnotation(t *testing.T) 
 	assert.ErrorContains(t, err, "not found")
 }
 
+func TestRemoveSCCRoleBinding_DeletesWhenPresent(t *testing.T) {
+	tc := minimalTC(&v1alpha1.NamespaceSyncConfig{
+		CreatePipelineSA:     boolPtr(false),
+		CreateSCCRoleBinding: boolPtr(false),
+	})
+	ns := corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "my-ns"}}
+	r, kubeClient := newTestReconciler(t, tc, []corev1.Namespace{ns})
+
+	_, err := kubeClient.RbacV1().RoleBindings("my-ns").Create(context.Background(), &rbacv1.RoleBinding{
+		ObjectMeta: metav1.ObjectMeta{Name: pipelinesSCCRoleBinding, Namespace: "my-ns"},
+		RoleRef:    rbacv1.RoleRef{Kind: "ClusterRole", Name: pipelinesSCCClusterRole},
+	}, metav1.CreateOptions{})
+	assert.NilError(t, err)
+	_, err = kubeClient.RbacV1().Roles("my-ns").Create(context.Background(), &rbacv1.Role{
+		ObjectMeta: metav1.ObjectMeta{Name: pipelinesSCCRole, Namespace: "my-ns"},
+	}, metav1.CreateOptions{})
+	assert.NilError(t, err)
+
+	err = r.Reconcile(context.Background(), "my-ns")
+	assert.NilError(t, err)
+
+	_, err = kubeClient.RbacV1().RoleBindings("my-ns").Get(context.Background(), pipelinesSCCRoleBinding, metav1.GetOptions{})
+	assert.ErrorContains(t, err, "not found")
+	_, err = kubeClient.RbacV1().Roles("my-ns").Get(context.Background(), pipelinesSCCRole, metav1.GetOptions{})
+	assert.ErrorContains(t, err, "not found")
+}
+
+func TestRemoveSCCRoleBinding_NoopWhenAbsent(t *testing.T) {
+	tc := minimalTC(&v1alpha1.NamespaceSyncConfig{
+		CreatePipelineSA:     boolPtr(false),
+		CreateSCCRoleBinding: boolPtr(false),
+	})
+	ns := corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "my-ns"}}
+	r, _ := newTestReconciler(t, tc, []corev1.Namespace{ns})
+
+	err := r.Reconcile(context.Background(), "my-ns")
+	assert.NilError(t, err)
+}
+
 // ---------------------------------------------------------------------------
 // Stale secret removal
 // ---------------------------------------------------------------------------

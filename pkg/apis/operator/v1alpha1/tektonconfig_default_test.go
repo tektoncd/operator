@@ -510,6 +510,43 @@ func Test_MigrateLegacyNamespaceSyncParams(t *testing.T) {
 	}
 }
 
+// Explicit legacy params must override previously-defaulted typed fields
+// (SRVKP-15914: nil-only migrate left createRbacResource=false as a no-op).
+func Test_MigrateLegacyNamespaceSyncParams_OverridesExistingTypedFields(t *testing.T) {
+	tc := &TektonConfig{
+		Spec: TektonConfigSpec{
+			Params: []Param{{Name: "createRbacResource", Value: "false"}},
+			Platforms: Platforms{
+				OpenShift: &OpenShift{
+					NamespaceSync: &NamespaceSyncConfig{
+						CreatePipelineSA:      ptr.Bool(true),
+						CreateSCCRoleBinding:  ptr.Bool(true),
+						CreateEditRoleBinding: ptr.Bool(true),
+						CreateCABundles:       ptr.Bool(true),
+					},
+				},
+			},
+		},
+	}
+
+	if !MigrateLegacyNamespaceSyncParams(tc) {
+		t.Fatal("expected migration to report changed")
+	}
+	ns := tc.Spec.Platforms.OpenShift.NamespaceSync
+	if ns.CreatePipelineSA == nil || *ns.CreatePipelineSA {
+		t.Errorf("CreatePipelineSA = %v, want false", ns.CreatePipelineSA)
+	}
+	if ns.CreateSCCRoleBinding == nil || *ns.CreateSCCRoleBinding {
+		t.Errorf("CreateSCCRoleBinding = %v, want false", ns.CreateSCCRoleBinding)
+	}
+	if ns.CreateEditRoleBinding == nil || *ns.CreateEditRoleBinding {
+		t.Errorf("CreateEditRoleBinding = %v, want false", ns.CreateEditRoleBinding)
+	}
+	if len(tc.Spec.Params) != 0 {
+		t.Errorf("expected legacy params removed, got %+v", tc.Spec.Params)
+	}
+}
+
 // Calling MigrateLegacyNamespaceSyncParams a second time (e.g. a retried
 // upgrade) must be a no-op: once the legacy params are gone, "changed"
 // should report false and previously-migrated typed fields must be left

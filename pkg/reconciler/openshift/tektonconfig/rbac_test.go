@@ -113,6 +113,83 @@ func TestCreateResources_WithInstallerSet(t *testing.T) {
 	assert.NilError(t, err)
 }
 
+// TestCreateResources_DisabledDeletesInstallerSet verifies SRVKP-15914:
+// createPipelineSA=false (or legacy createRbacResource=false) deletes the
+// rhosp-rbac InstallerSet instead of ensuring cluster-scoped RBAC.
+func TestCreateResources_DisabledDeletesInstallerSet(t *testing.T) {
+	os.Setenv(common.KoEnvKey, "testdata")
+	falseVal := false
+
+	existingISet := &v1alpha1.TektonInstallerSet{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: "rhosp-rbac-001",
+			Labels: map[string]string{
+				v1alpha1.CreatedByKey:     createdByValue,
+				v1alpha1.InstallerSetType: componentNameRBAC,
+			},
+			Annotations: map[string]string{
+				v1alpha1.ReleaseVersionKey: "test-version",
+			},
+		},
+	}
+
+	tests := []struct {
+		name string
+		tc   *v1alpha1.TektonConfig
+	}{
+		{
+			name: "typed createPipelineSA=false",
+			tc: &v1alpha1.TektonConfig{
+				ObjectMeta: metav1.ObjectMeta{Name: "config"},
+				Spec: v1alpha1.TektonConfigSpec{
+					Platforms: v1alpha1.Platforms{
+						OpenShift: &v1alpha1.OpenShift{
+							SCC: &v1alpha1.SCC{Default: "pipelines-scc"},
+							NamespaceSync: &v1alpha1.NamespaceSyncConfig{
+								CreatePipelineSA: &falseVal,
+							},
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "legacy createRbacResource=false",
+			tc: &v1alpha1.TektonConfig{
+				ObjectMeta: metav1.ObjectMeta{Name: "config"},
+				Spec: v1alpha1.TektonConfigSpec{
+					Params: []v1alpha1.Param{{Name: "createRbacResource", Value: "false"}},
+					Platforms: v1alpha1.Platforms{
+						OpenShift: &v1alpha1.OpenShift{
+							SCC: &v1alpha1.SCC{Default: "pipelines-scc"},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			operatorClient := operatorfake.NewSimpleClientset(existingISet.DeepCopy())
+			r := &rbac{
+				kubeClientSet:     kubefake.NewSimpleClientset(),
+				operatorClientSet: operatorClient,
+				securityClientSet: fakesecurity.NewSimpleClientset(),
+				version:           "test-version",
+				tektonConfig:      tt.tc,
+			}
+
+			err := r.createResources(context.Background())
+			assert.NilError(t, err)
+
+			_, getErr := operatorClient.OperatorV1alpha1().TektonInstallerSets().Get(
+				context.Background(), "rhosp-rbac-001", metav1.GetOptions{})
+			assert.Assert(t, getErr != nil, "expected InstallerSet to be deleted")
+		})
+	}
+}
+
 // NOTE: SCC escalation-prevention tests for the namespace-level annotation
 // (empty maxAllowed → default SCC) are covered in
 // pkg/reconciler/openshift/namespacesync/reconciler_test.go.
