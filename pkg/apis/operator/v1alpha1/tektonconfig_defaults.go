@@ -73,66 +73,6 @@ func (spec *TektonConfigSpec) MigrateScheduler() bool {
 	}
 	spec.Scheduler = Scheduler{}
 	return true
-// migrateNamespaceSyncParams reads the legacy stringly-typed spec.params entries
-// (createRbacResource, createCABundleConfigMaps, legacyPipelineRbac) and populates
-// the equivalent typed fields in spec.platforms.openshift.namespaceSync, then removes
-// the migrated params from the slice. Params that are already absent are left at their
-// typed-field defaults (true). This runs only on OpenShift.
-//
-// Original semantics (preserved here):
-//   - createRbacResource=false  → master RBAC switch off; disables SA, SCC RoleBinding,
-//     AND edit RoleBinding, regardless of legacyPipelineRbac.
-//   - createCABundleConfigMaps=false → disables CA bundle ConfigMaps only.
-//   - legacyPipelineRbac=false → disables edit RoleBinding, but only when
-//     createRbacResource is true (or absent).
-func migrateNamespaceSyncParams(tc *TektonConfig) {
-	if tc.Spec.Platforms.OpenShift == nil {
-		return
-	}
-	ns := tc.Spec.Platforms.OpenShift.NamespaceSync
-
-	// First pass: resolve the master RBAC switch so that its precedence over
-	// legacyPipelineRbac is respected regardless of param ordering in the slice.
-	masterRBACEnabled := true
-	for _, p := range tc.Spec.Params {
-		if p.Name == "createRbacResource" && p.Value == "false" {
-			masterRBACEnabled = false
-			break
-		}
-	}
-
-	remaining := tc.Spec.Params[:0]
-	for _, p := range tc.Spec.Params {
-		switch p.Name {
-		case "createRbacResource":
-			if ns.CreatePipelineSA == nil {
-				ns.CreatePipelineSA = ptr.Bool(masterRBACEnabled)
-			}
-			if !masterRBACEnabled {
-				// createRbacResource=false disabled all per-namespace RBAC in the
-				// old implementation. Carry that forward to the typed fields.
-				if ns.CreateSCCRoleBinding == nil {
-					ns.CreateSCCRoleBinding = ptr.Bool(false)
-				}
-				if ns.CreateEditRoleBinding == nil {
-					ns.CreateEditRoleBinding = ptr.Bool(false)
-				}
-			}
-		case "createCABundleConfigMaps":
-			if ns.CreateCABundles == nil {
-				ns.CreateCABundles = ptr.Bool(p.Value != "false")
-			}
-		case "legacyPipelineRbac":
-			// legacyPipelineRbac only had effect when createRbacResource was
-			// enabled; the master switch took precedence when it was false.
-			if masterRBACEnabled && ns.CreateEditRoleBinding == nil {
-				ns.CreateEditRoleBinding = ptr.Bool(p.Value != "false")
-			}
-		default:
-			remaining = append(remaining, p)
-		}
-	}
-	tc.Spec.Params = remaining
 }
 
 func (tc *TektonConfig) SetDefaults(ctx context.Context) {
@@ -208,33 +148,12 @@ func (tc *TektonConfig) SetDefaults(ctx context.Context) {
 			tc.Spec.Platforms.OpenShift.SCC.MaxAllowed = tc.Spec.Platforms.OpenShift.SCC.Default
 		}
 
-		// NamespaceSync defaulting: initialise the block if absent, then apply
-		// per-field defaults (all true) and migrate any legacy spec.params entries.
-		if tc.Spec.Platforms.OpenShift.NamespaceSync == nil {
-			tc.Spec.Platforms.OpenShift.NamespaceSync = &NamespaceSyncConfig{}
-		}
-		ns := tc.Spec.Platforms.OpenShift.NamespaceSync
-		migrateNamespaceSyncParams(tc)
-		if ns.CreatePipelineSA == nil {
-			ns.CreatePipelineSA = ptr.Bool(true)
-		}
-		if ns.CreateCABundles == nil {
-			ns.CreateCABundles = ptr.Bool(true)
-		}
-		if ns.CreateEditRoleBinding == nil {
-			ns.CreateEditRoleBinding = ptr.Bool(true)
-		}
-		if ns.CreateSCCRoleBinding == nil {
-			ns.CreateSCCRoleBinding = ptr.Bool(true)
-		}
-
 		// Leave both Builds components to the standalone operator when its CR
 		// exists, regardless of its component states. Explicit user settings win.
 		// TODO: Remove this check after OpenShift Builds Operator is decommissioned
 		enableComponent := true
 		if tc.Spec.Platforms.OpenShift.ShipwrightBuild == nil || tc.Spec.Platforms.OpenShift.SharedResource == nil {
 			if installed, err := isOpenShiftBuildsInstalled(ctx); err != nil {
-				// If there's error, assume OpenShift Builds is installed and disable Shipwright and Shared Resource
 				logger.Error("Error detecting OpenShift Builds installation, Shipwright and Shared Resource will be disabled", err)
 				enableComponent = false
 			} else {
