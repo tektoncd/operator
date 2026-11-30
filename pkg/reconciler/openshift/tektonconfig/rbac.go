@@ -182,14 +182,46 @@ func (r *rbac) ensurePreRequisites(ctx context.Context) error {
 // Per-namespace work (pipeline SA, CA bundles, SCC RoleBinding, edit
 // RoleBinding, secret bindings, ClusterInterceptors subjects) is fully owned
 // by the NamespaceSyncController.  rbac.go only manages cluster-scoped
-// prerequisites.
+// prerequisites (rhosp-rbac InstallerSet + pipelines-scc-clusterrole).
+//
+// When RBAC creation is disabled (legacy createRbacResource=false or typed
+// namespaceSync.createPipelineSA=false), delete the InstallerSet so owned
+// objects including pipelines-scc-clusterrole are garbage-collected — same
+// behaviour as pre-NamespaceSync PreReconcile.
 func (r *rbac) createResources(ctx context.Context) error {
 	logger := logging.FromContext(ctx)
+
+	if rbacResourcesDisabled(r.tektonConfig) {
+		logger.Info("RBAC resource creation is disabled; removing rhosp-rbac InstallerSet")
+		if err := deleteInstallerSet(ctx, r.operatorClientSet, r.tektonConfig, componentNameRBAC); err != nil {
+			return err
+		}
+		return r.cleanUp(ctx)
+	}
+
 	if err := r.ensurePreRequisites(ctx); err != nil {
 		logger.Errorf("error validating cluster-scoped prerequisites: %v", err)
 		return err
 	}
 	return nil
+}
+
+// rbacResourcesDisabled reports whether cluster-scoped RBAC resources should
+// be torn down. Matches the pre-NamespaceSync createRbacResource=false gate:
+// the legacy param, or its typed replacement createPipelineSA=false.
+func rbacResourcesDisabled(tc *v1alpha1.TektonConfig) bool {
+	for _, p := range tc.Spec.Params {
+		if p.Name == "createRbacResource" && p.Value == "false" {
+			return true
+		}
+	}
+	if tc.Spec.Platforms.OpenShift != nil && tc.Spec.Platforms.OpenShift.NamespaceSync != nil {
+		ns := tc.Spec.Platforms.OpenShift.NamespaceSync
+		if ns.CreatePipelineSA != nil && !*ns.CreatePipelineSA {
+			return true
+		}
+	}
+	return false
 }
 
 // ensurePipelinesSCClusterRole creates or updates the pipelines-scc-clusterrole

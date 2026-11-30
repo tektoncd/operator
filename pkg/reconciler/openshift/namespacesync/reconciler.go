@@ -191,6 +191,11 @@ func (r *Reconciler) reconcileNamespace(ctx context.Context, ns *corev1.Namespac
 			logger.Errorf("failed to ensure SCC RoleBinding in %s: %v", ns.Name, err)
 			return err
 		}
+	} else {
+		if err := r.removeSCCRoleBindingIfPresent(ctx, ns.Name); err != nil {
+			logger.Errorf("failed to remove SCC RoleBinding from %s: %v", ns.Name, err)
+			return err
+		}
 	}
 
 	if cfg.CreateEditRoleBinding != nil && *cfg.CreateEditRoleBinding {
@@ -439,6 +444,18 @@ func (r *Reconciler) ensurePipelinesSCCRoleBinding(ctx context.Context, sa *core
 	existing.Subjects = append(existing.Subjects, subject)
 	_, err = rbacClient.RoleBindings(sa.Namespace).Update(ctx, existing, metav1.UpdateOptions{})
 	return err
+}
+
+// removeSCCRoleBindingIfPresent deletes pipelines-scc-rolebinding and the
+// namespace-scoped pipelines-scc-role when createSCCRoleBinding is disabled.
+// The RoleBinding is owned by TektonConfig, so deleting the rhosp-rbac
+// InstallerSet does not remove it.
+func (r *Reconciler) removeSCCRoleBindingIfPresent(ctx context.Context, nsName string) error {
+	err := r.kubeClient.RbacV1().RoleBindings(nsName).Delete(ctx, pipelinesSCCRoleBinding, metav1.DeleteOptions{})
+	if err != nil && !errors.IsNotFound(err) {
+		return err
+	}
+	return r.deleteRoleIfPresent(ctx, nsName, pipelinesSCCRole)
 }
 
 // deleteRoleIfPresent deletes a namespace-scoped Role, ignoring not-found errors.

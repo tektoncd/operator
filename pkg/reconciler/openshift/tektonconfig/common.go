@@ -77,6 +77,31 @@ func makeInstallerSet(tc *v1alpha1.TektonConfig, releaseVersion string) *v1alpha
 	}
 }
 
+// deleteInstallerSet removes the rhosp-rbac TektonInstallerSet(s). Owned
+// cluster-scoped objects (e.g. pipelines-scc-clusterrole) are then garbage
+// collected. Used when RBAC resource creation is disabled.
+func deleteInstallerSet(ctx context.Context, oc versioned.Interface, tc *v1alpha1.TektonConfig, component string) error {
+	labelSelector, err := common.LabelSelector(rbacInstallerSetSelector)
+	if err != nil {
+		return err
+	}
+	// List + Delete rather than DeleteCollection so label matching works with
+	// client-go fake clients used in unit tests.
+	sets, err := oc.OperatorV1alpha1().TektonInstallerSets().List(ctx, metav1.ListOptions{
+		LabelSelector: labelSelector,
+	})
+	if err != nil {
+		return err
+	}
+	for _, is := range sets.Items {
+		if err := oc.OperatorV1alpha1().TektonInstallerSets().Delete(ctx, is.Name, metav1.DeleteOptions{}); err != nil && !errors.IsNotFound(err) {
+			return err
+		}
+	}
+	delete(tc.Status.TektonInstallerSet, component)
+	return nil
+}
+
 // checkIfInstallerSetExist checks if installer set exists for a component and return true/false based on it
 // and if installer set which already exist is of older version then it deletes and return false to create a new
 // installer set
