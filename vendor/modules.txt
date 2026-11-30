@@ -1559,8 +1559,8 @@ github.com/tektoncd/pipeline/pkg/spire/config
 github.com/tektoncd/pipeline/pkg/substitution
 github.com/tektoncd/pipeline/test/diff
 github.com/tektoncd/pipeline/test/parse
-# github.com/tektoncd/plumbing v0.0.0-20250805154627-25448098dea2
-## explicit; go 1.24.0
+# github.com/tektoncd/plumbing v0.0.0-20261124100939-0f4855f03705
+## explicit; go 1.25.7
 github.com/tektoncd/plumbing
 github.com/tektoncd/plumbing/scripts
 # github.com/tektoncd/pruner v0.4.4
