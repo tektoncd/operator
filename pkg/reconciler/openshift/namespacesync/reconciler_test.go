@@ -1086,11 +1086,12 @@ func TestSCCAnnotation_EmptyMaxAllowedBlocksEscalation(t *testing.T) {
 	// Build SCCs with distinct policy fields so ByRestrictions sort is deterministic.
 	// Resulting order (most → least restrictive, ascending point-score):
 	//   restricted (0 pts)  <  pipelines-scc (30k pts)  <  anyuid (40k pts)  <  privileged (1.6M pts)
+	p := func(v int32) *int32 { return &v }
 	sccs := []securityv1.SecurityContextConstraints{
-		{ObjectMeta: metav1.ObjectMeta{Name: "restricted"}},
-		{ObjectMeta: metav1.ObjectMeta{Name: "pipelines-scc"}, RunAsUser: securityv1.RunAsUserStrategyOptions{Type: securityv1.RunAsUserStrategyMustRunAsNonRoot}},
-		{ObjectMeta: metav1.ObjectMeta{Name: "anyuid"}, RunAsUser: securityv1.RunAsUserStrategyOptions{Type: securityv1.RunAsUserStrategyRunAsAny}},
-		{ObjectMeta: metav1.ObjectMeta{Name: "privileged"}, AllowPrivilegedContainer: true},
+		{ObjectMeta: metav1.ObjectMeta{Name: "restricted"}, Priority: p(1)},
+		{ObjectMeta: metav1.ObjectMeta{Name: "pipelines-scc"}, Priority: p(5)},
+		{ObjectMeta: metav1.ObjectMeta{Name: "anyuid"}, Priority: p(10)},
+		{ObjectMeta: metav1.ObjectMeta{Name: "privileged"}, Priority: p(100)},
 	}
 
 	tests := []struct {

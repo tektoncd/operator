@@ -91,13 +91,6 @@ var preUpgradeMigrations = []Migration{
 		Fn:            preUpgradeManualApprovalGate,
 	},
 	{
-		Name:          "migrateLegacyNamespaceSyncParams",
-		Introduced:    "0.82.0",
-		DeletableFrom: "0.84.0",
-		Description:   "persists legacy namespaceSync params into typed TektonConfig fields",
-		Fn:            migrateLegacyNamespaceSyncParams,
-	},
-	{
 		Name:          "migrateResultsRouteTLSToReencrypt",
 		Introduced:    "0.82.0",
 		DeletableFrom: "0.84.0",
