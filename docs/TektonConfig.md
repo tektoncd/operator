@@ -673,8 +673,8 @@ spec:
         createCABundles: true           # inject CA bundle ConfigMaps
 
         # Optional: restrict which namespaces are synced.
-        # Omit entirely (or set to {}) to sync all non-system namespaces (default).
-        # Use matchLabels/matchExpressions to restrict to a subset.
+        # Omit entirely to sync all non-system namespaces (default).
+        # Set to {} to opt out all namespaces without changing the flags above.
         namespaceSelector:
           matchLabels:
             pipelines.openshift.io/sync: "true"
@@ -724,17 +724,12 @@ spec:
 ```
 
 To disable sync for **all** namespaces while keeping the feature flags intact,
-set all individual flags to `false`:
+set an empty selector:
 
 ```yaml
 namespaceSync:
-  createPipelineSA: false
-  createCABundles: false
-  createEditRoleBinding: false
-  createSCCRoleBinding: false
+  namespaceSelector: {}   # matches nothing → no namespace is synced
 ```
-
-Or remove the `namespaceSync` field entirely to fall back to operator defaults.
 
 #### Quay Bridge secret auto-binding
 

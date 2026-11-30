@@ -18,7 +18,6 @@ package v1alpha1
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	"github.com/tektoncd/pruner/pkg/config"
