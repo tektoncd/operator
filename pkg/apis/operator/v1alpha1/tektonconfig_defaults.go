@@ -204,10 +204,7 @@ func (tc *TektonConfig) SetDefaults(ctx context.Context) {
 			}
 		}
 
-		if p := tc.Spec.Platforms.OpenShift.PipelinesAsCode; p != nil && p.Enable != nil && *p.Enable {
-			logger := logging.FromContext(ctx)
-			p.PACSettings.setPACDefaults(logger)
-		}
+		tc.SetPipelinesAsCodeDefaults(ctx)
 
 		// Central TLS is enabled by default on OpenShift; users may set
 		// enableCentralTLSConfig: false in the CR to opt out.
@@ -293,10 +290,7 @@ func (tc *TektonConfig) SetDefaults(ctx context.Context) {
 			tc.Spec.Platforms.Kubernetes.PipelinesAsCode.PACSettings.Settings = nil
 		}
 
-		if *tc.Spec.Platforms.Kubernetes.PipelinesAsCode.Enable {
-			logger := logging.FromContext(ctx)
-			tc.Spec.Platforms.Kubernetes.PipelinesAsCode.PACSettings.setPACDefaults(logger)
-		}
+		tc.SetPipelinesAsCodeDefaults(ctx)
 
 		// ShipwrightBuild is disabled by default on Kubernetes. Only default when the
 		// block is absent so an explicit user block (incl. enabled: true) is kept.
@@ -330,5 +324,28 @@ func (tc *TektonConfig) SetDefaults(ctx context.Context) {
 			value = strings.ToLower(value)
 			tc.Spec.Pruner.Resources[index] = value
 		}
+	}
+}
+
+// SetPipelinesAsCodeDefaults re-applies defaults to the current platform's
+// PipelinesAsCode settings on their own, without the rest of SetDefaults'
+// side effects. Exported so callers that only need PAC settings refreshed
+// against the currently-running operator's defaults (e.g. the upgrade path,
+// which must not depend on an admission webhook having already done so) can
+// call it directly instead of the full SetDefaults.
+func (tc *TektonConfig) SetPipelinesAsCodeDefaults(ctx context.Context) {
+	logger := logging.FromContext(ctx)
+
+	var p *PipelinesAsCode
+	if IsOpenShiftPlatform() {
+		if tc.Spec.Platforms.OpenShift != nil {
+			p = tc.Spec.Platforms.OpenShift.PipelinesAsCode
+		}
+	} else if tc.Spec.Platforms.Kubernetes != nil {
+		p = tc.Spec.Platforms.Kubernetes.PipelinesAsCode
+	}
+
+	if p != nil && p.Enable != nil && *p.Enable {
+		p.PACSettings.setPACDefaults(logger)
 	}
 }

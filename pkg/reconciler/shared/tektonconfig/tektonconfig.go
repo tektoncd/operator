@@ -527,6 +527,11 @@ func (r *Reconciler) markUpgrade(ctx context.Context, tc *v1alpha1.TektonConfig)
 	labels[v1alpha1.ReleaseVersionKey] = r.operatorVersion
 	tc.SetLabels(labels)
 
+	// Re-apply PAC settings defaults in-process before persisting the version
+	// bump, rather than relying solely on the admission webhook to have
+	// defaulted this object.
+	tc.SetPipelinesAsCodeDefaults(ctx)
+
 	// Update the object for any spec changes
 	if _, err := r.operatorClientSet.OperatorV1alpha1().TektonConfigs().Update(ctx, tc, metav1.UpdateOptions{}); err != nil {
 		return err
