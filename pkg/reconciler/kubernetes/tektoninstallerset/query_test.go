@@ -170,3 +170,25 @@ func TestCleanUpObsoleteResources(t *testing.T) {
 	// pipeline-1 is obsolete resources, so must be deleted
 	assert.Equal(t, is.Items[0].Name, "pipeline-2")
 }
+
+func TestEnsureReleaseVersionLabel(t *testing.T) {
+	unchanged := &v1alpha1.TektonInstallerSet{
+		ObjectMeta: metav1.ObjectMeta{
+			Labels: map[string]string{v1alpha1.ReleaseVersionKey: "v1"},
+		},
+	}
+	assert.Equal(t, EnsureReleaseVersionLabel(unchanged, "v1"), false)
+	assert.Equal(t, unchanged.Labels[v1alpha1.ReleaseVersionKey], "v1")
+
+	stale := &v1alpha1.TektonInstallerSet{
+		ObjectMeta: metav1.ObjectMeta{
+			Labels: map[string]string{v1alpha1.ReleaseVersionKey: "v0.82.0"},
+		},
+	}
+	assert.Equal(t, EnsureReleaseVersionLabel(stale, "upgrade-test"), true)
+	assert.Equal(t, stale.Labels[v1alpha1.ReleaseVersionKey], "upgrade-test")
+
+	noLabels := &v1alpha1.TektonInstallerSet{}
+	assert.Equal(t, EnsureReleaseVersionLabel(noLabels, "upgrade-test"), true)
+	assert.Equal(t, noLabels.Labels[v1alpha1.ReleaseVersionKey], "upgrade-test")
+}

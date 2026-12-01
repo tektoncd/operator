@@ -124,6 +124,17 @@ func (r *Reconciler) reconcilePrunerInstallerSet(ctx context.Context, tc *v1alph
 			}
 			// set create installerSet flag
 			createInstallerSet = true
+		} else if tektoninstallerset.EnsureReleaseVersionLabel(actualInstallerSet, r.operatorVersion) {
+			// Manifest is unchanged, so keep the set. The release label still
+			// has to move to this operator version or upgrade checks report
+			// the previous release as leftover.
+			logger := logging.FromContext(ctx)
+			logger.Infow("updating pruner installer set release version",
+				"name", actualInstallerSetName,
+				"version", r.operatorVersion)
+			if _, err := r.operatorClientSet.OperatorV1alpha1().TektonInstallerSets().Update(ctx, actualInstallerSet, metav1.UpdateOptions{}); err != nil {
+				return err
+			}
 		}
 	}
 
