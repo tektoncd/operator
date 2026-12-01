@@ -54,7 +54,7 @@ release_yaml() {
 
     ko_data=${SCRIPT_DIR}/cmd/${TARGET}/operator/kodata
     # pruner uses "pruner" directory (not "tekton-pruner") to avoid conflicts
-    if [[ $comp == "pruner" ]]; then
+    if [[ "$comp" == "pruner" ||  "$comp" == tekton-* ]]; then
       comp_dir=${ko_data}/${dir}
     else
       comp_dir=${ko_data}/tekton-${dir}
@@ -502,7 +502,8 @@ main() {
   release_yaml pruner release 00-pruner ${pruner_version}
 
   # Tekton Kueue
-  release_yaml_github kueue
+  kueue_version=$(go run ./cmd/tool component-version ${CONFIG} kueue)
+  release_yaml tekton-kueue release  tekton-kueue ${kueue_version}
 
   if [[ ${TARGET} == "openshift" ]]; then
     release_yaml_github pipelines-multikueue-plugin
