@@ -576,38 +576,8 @@ func (r *Reconciler) ReconcileKind(ctx context.Context, tc *v1alpha1.TektonChain
 		return nil
 	}
 
-	// if generatedSigningSecret has been changed for chainsCR, then update the Tekton Chain Secret InstallerSet
-	secretInstallerSetSigningKey, err := strconv.ParseBool(installedSecretTIS.Annotations[secretTISSigningAnnotation])
-	if err != nil {
-		secretInstallerSetSigningKey = false
-		logger.Debugw("Failed to parse signing key annotation, defaulting to false",
-			"annotation", secretTISSigningAnnotation,
-			"error", err)
-	}
-	if secretInstallerSetSigningKey != tc.Spec.GenerateSigningSecret {
-		logger.Infow("Signing key configuration changed, updating Secret InstallerSet",
-			"name", existingSecretInstallerSet,
-			"currentValue", secretInstallerSetSigningKey,
-			"newValue", tc.Spec.GenerateSigningSecret)
-		manifest := r.manifest.Filter(mf.ByKind("Secret"))
-		transformer := filterAndTransform(r.extension)
-		if _, err := transformer(ctx, &manifest, tc); err != nil {
-			tc.Status.MarkNotReady("transformation failed: " + err.Error())
-			logger.Errorw("Secret manifest transformation failed", "error", err)
-			return err
-		}
-		// update the installer set annotation
-		installedSecretTIS.Annotations[secretTISSigningAnnotation] = strconv.FormatBool(tc.Spec.GenerateSigningSecret)
-
-		// Update the manifests
-		installedSecretTIS.Spec.Manifests = manifest.Resources()
-
-		if _, err = r.operatorClientSet.OperatorV1alpha1().TektonInstallerSets().
-			Update(ctx, installedSecretTIS, metav1.UpdateOptions{}); err != nil {
-			logger.Errorw("Failed to update Secret InstallerSet", "name", installedSecretTIS.Name, "error", err)
-			return err
-		}
-		logger.Infow("Secret InstallerSet successfully updated", "name", installedSecretTIS.Name)
+	if err := r.ensureChainSecretInstallerSet(ctx, tc, installedSecretTIS); err != nil {
+		return err
 	}
 
 	// Mark InstallerSetAvailable
@@ -696,6 +666,59 @@ func (r *Reconciler) FinalizeKind(ctx context.Context, original *v1alpha1.Tekton
 		logger.Error("Failed to finalize platform resources", err)
 	}
 
+	return nil
+}
+
+// ensureChainSecretInstallerSet keeps the existing secret InstallerSet so the
+// signing secret is not regenerated on operator upgrade. The release-version
+// label is moved to the current operator version. The secret manifest is
+// rewritten only when generateSigningSecret changes.
+func (r *Reconciler) ensureChainSecretInstallerSet(ctx context.Context, tc *v1alpha1.TektonChain, installedSecretTIS *v1alpha1.TektonInstallerSet) error {
+	logger := logging.FromContext(ctx)
+	releaseVersionUpdated := tektoninstallerset.EnsureReleaseVersionLabel(installedSecretTIS, r.operatorVersion)
+
+	// if generatedSigningSecret has been changed for chainsCR, then update the Tekton Chain Secret InstallerSet
+	secretInstallerSetSigningKey, err := strconv.ParseBool(installedSecretTIS.Annotations[secretTISSigningAnnotation])
+	if err != nil {
+		secretInstallerSetSigningKey = false
+		logger.Debugw("Failed to parse signing key annotation, defaulting to false",
+			"annotation", secretTISSigningAnnotation,
+			"error", err)
+	}
+	signingSecretChanged := secretInstallerSetSigningKey != tc.Spec.GenerateSigningSecret
+	if signingSecretChanged {
+		logger.Infow("Signing key configuration changed, updating Secret InstallerSet",
+			"name", installedSecretTIS.Name,
+			"currentValue", secretInstallerSetSigningKey,
+			"newValue", tc.Spec.GenerateSigningSecret)
+		manifest := r.manifest.Filter(mf.ByKind("Secret"))
+		transformer := filterAndTransform(r.extension)
+		if _, err := transformer(ctx, &manifest, tc); err != nil {
+			tc.Status.MarkNotReady("transformation failed: " + err.Error())
+			logger.Errorw("Secret manifest transformation failed", "error", err)
+			return err
+		}
+		if installedSecretTIS.Annotations == nil {
+			installedSecretTIS.Annotations = map[string]string{}
+		}
+		installedSecretTIS.Annotations[secretTISSigningAnnotation] = strconv.FormatBool(tc.Spec.GenerateSigningSecret)
+		installedSecretTIS.Spec.Manifests = manifest.Resources()
+	}
+
+	if !releaseVersionUpdated && !signingSecretChanged {
+		return nil
+	}
+	if releaseVersionUpdated {
+		logger.Infow("Updating Secret InstallerSet release version",
+			"name", installedSecretTIS.Name,
+			"version", r.operatorVersion)
+	}
+	if _, err = r.operatorClientSet.OperatorV1alpha1().TektonInstallerSets().
+		Update(ctx, installedSecretTIS, metav1.UpdateOptions{}); err != nil {
+		logger.Errorw("Failed to update Secret InstallerSet", "name", installedSecretTIS.Name, "error", err)
+		return err
+	}
+	logger.Infow("Secret InstallerSet successfully updated", "name", installedSecretTIS.Name)
 	return nil
 }
 

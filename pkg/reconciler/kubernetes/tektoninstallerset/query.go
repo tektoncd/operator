@@ -90,3 +90,19 @@ func CleanUpObsoleteResources(ctx context.Context, client clientset.Interface, c
 	}
 	return nil
 }
+
+// EnsureReleaseVersionLabel sets operator.tekton.dev/release-version when it
+// differs from operatorVersion. InstallerSets that are kept across an upgrade
+// (the Chains signing secret, and the pruner RBAC set when its manifest is
+// unchanged) still have to carry the operator version that last reconciled
+// them. The InstallerSet spec is left unchanged.
+func EnsureReleaseVersionLabel(set *v1alpha1.TektonInstallerSet, operatorVersion string) bool {
+	if set.Labels != nil && set.Labels[v1alpha1.ReleaseVersionKey] == operatorVersion {
+		return false
+	}
+	if set.Labels == nil {
+		set.Labels = map[string]string{}
+	}
+	set.Labels[v1alpha1.ReleaseVersionKey] = operatorVersion
+	return true
+}
