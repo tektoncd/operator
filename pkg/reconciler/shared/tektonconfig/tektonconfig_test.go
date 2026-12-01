@@ -89,3 +89,110 @@ func TestPendingProxyDoesNotBlockKueue(t *testing.T) {
 	assert.Assert(t, !tc.Status.IsReady())
 	assert.Equal(t, tc.Status.GetCondition(apis.ConditionReady).Message, "Components not in ready state: TektonMulticlusterProxyAAE is not ready")
 }
+
+// TestMarkUpgradeRefreshesPipelinesAsCodeDefaults guards against a PAC
+// settings configmap key added by a newer operator release being silently
+// skipped on upgrade: the webhook may still be running the old binary while
+// the reconciler is already on the new one, so markUpgrade must apply PAC
+// defaulting itself rather than depending solely on admission webhook.
+func TestMarkUpgradeRefreshesPipelinesAsCodeDefaults(t *testing.T) {
+	ctx := t.Context()
+	tc := &v1alpha1.TektonConfig{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:   v1alpha1.ConfigResourceName,
+			Labels: map[string]string{v1alpha1.ReleaseVersionKey: "old"},
+		},
+		Spec: v1alpha1.TektonConfigSpec{
+			Platforms: v1alpha1.Platforms{
+				Kubernetes: &v1alpha1.Kubernetes{
+					PipelinesAsCode: &v1alpha1.PipelinesAsCode{
+						Enable: ptr.To(true),
+						PACSettings: v1alpha1.PACSettings{
+							// Simulates a CR persisted by an older operator
+							// release that predates a newer PAC settings key.
+							Settings: map[string]string{},
+						},
+					},
+				},
+			},
+		},
+	}
+	op := operatorfake.NewSimpleClientset(tc)
+	r := &Reconciler{operatorClientSet: op, operatorVersion: "new"}
+
+	err := r.markUpgrade(ctx, tc)
+	assert.Equal(t, err, v1alpha1.RECONCILE_AGAIN_ERR)
+	assert.Assert(t, len(tc.Spec.Platforms.Kubernetes.PipelinesAsCode.PACSettings.Settings) > 0,
+		"PAC settings configmap keys must be defaulted during upgrade, not left empty")
+}
+
+// TestMarkUpgradeAddsNewPipelinesAsCodeSettingsField simulates upgrading from
+// a release whose PAC settings configmap predates a field that a newer PAC
+// release added. The missing key must appear with its default value once
+// markUpgrade runs, while a value the user had already customized on an
+// existing key must be left untouched.
+func TestMarkUpgradeAddsNewPipelinesAsCodeSettingsField(t *testing.T) {
+	ctx := t.Context()
+
+	// Discover the full set of settings keys/defaults the currently running
+	// operator knows about.
+	reference := &v1alpha1.TektonConfig{
+		Spec: v1alpha1.TektonConfigSpec{
+			Platforms: v1alpha1.Platforms{
+				Kubernetes: &v1alpha1.Kubernetes{
+					PipelinesAsCode: &v1alpha1.PipelinesAsCode{
+						Enable:      ptr.To(true),
+						PACSettings: v1alpha1.PACSettings{Settings: map[string]string{}},
+					},
+				},
+			},
+		},
+	}
+	reference.SetPipelinesAsCodeDefaults(ctx)
+	fullDefaults := reference.Spec.Platforms.Kubernetes.PipelinesAsCode.PACSettings.Settings
+
+	const (
+		newField    = "api-retry-max-attempts"
+		customField = "custom-console-name"
+		customValue = "my-custom-console"
+	)
+	_, ok := fullDefaults[newField]
+	assert.Assert(t, ok, "test fixture assumption invalid: %q is no longer a known PAC settings key", newField)
+
+	// Build a settings map representing a CR persisted before newField
+	// existed, carrying every other default plus a user customization.
+	oldSettings := map[string]string{}
+	for k, v := range fullDefaults {
+		oldSettings[k] = v
+	}
+	delete(oldSettings, newField)
+	oldSettings[customField] = customValue
+
+	tc := &v1alpha1.TektonConfig{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:   v1alpha1.ConfigResourceName,
+			Labels: map[string]string{v1alpha1.ReleaseVersionKey: "old"},
+		},
+		Spec: v1alpha1.TektonConfigSpec{
+			Platforms: v1alpha1.Platforms{
+				Kubernetes: &v1alpha1.Kubernetes{
+					PipelinesAsCode: &v1alpha1.PipelinesAsCode{
+						Enable:      ptr.To(true),
+						PACSettings: v1alpha1.PACSettings{Settings: oldSettings},
+					},
+				},
+			},
+		},
+	}
+	op := operatorfake.NewSimpleClientset(tc)
+	r := &Reconciler{operatorClientSet: op, operatorVersion: "new"}
+
+	err := r.markUpgrade(ctx, tc)
+	assert.Equal(t, err, v1alpha1.RECONCILE_AGAIN_ERR)
+
+	settings := tc.Spec.Platforms.Kubernetes.PipelinesAsCode.PACSettings.Settings
+	assert.Equal(t, settings[newField], fullDefaults[newField],
+		"a PAC settings field introduced after this CR was created must be backfilled with its default on upgrade")
+	assert.Equal(t, settings[customField], customValue,
+		"upgrade defaulting must not clobber a value the user already customized")
+}
