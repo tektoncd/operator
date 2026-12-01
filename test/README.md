@@ -18,8 +18,11 @@ ConfigMap before `make apply` so upgrade hooks actually run.
 
 ### CI
 
+- **Component bump**: a pull request that changes `components.yaml` runs the
+  same job from `.github/workflows/ci.yaml`. CI summary fails if the upgrade
+  fails. Other pull requests skip it.
 - **Nightly** (periodic): `.github/workflows/upgrade-tests.yml` runs at 02:00 UTC
-  on `main`. It does **not** run on every PR.
+  on `main`.
 - **On demand on a PR**: comment `/test upgrade` (requires write access). See
   `.github/workflows/slash.yml`.
 - **Manual**: Actions → "Upgrade tests" → Run workflow.

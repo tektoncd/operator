@@ -6,6 +6,7 @@
 #   - nightly schedule (periodic; does not run on every PR)
 #   - workflow_dispatch (manual)
 #   - /test upgrade slash command on a PR (see slash.yml; listens for test-command)
+#   - workflow_call from ci.yaml when a PR changes components.yaml
 
 name: Upgrade tests
 
@@ -14,6 +15,13 @@ on:  # yamllint disable-line rule:truthy
   # Nightly at 02:00 UTC
   - cron: '0 2 * * *'
   workflow_dispatch: {}
+  workflow_call:
+    inputs:
+      components_bump:
+        description: Run because a pull request changed components.yaml
+        type: boolean
+        required: false
+        default: false
   repository_dispatch:
     types: [test-command]
 
@@ -33,10 +41,12 @@ jobs:
     # Bound total job time so a stuck upgrade cannot hold a runner for the default 6h.
     timeout-minutes: 60
     # Nightly/manual: always. Slash /test upgrade: only when first unnamed arg is "upgrade".
+    # pull_request reaches this file only through ci.yaml, and only with components_bump set.
     if: |
       github.repository_owner == 'tektoncd' && (
         github.event_name == 'schedule' ||
         github.event_name == 'workflow_dispatch' ||
+        (inputs.components_bump == true && (github.event_name == 'pull_request' || github.event_name == 'workflow_call')) ||
         (
           github.event_name == 'repository_dispatch' &&
           github.event.client_payload.slash_command.command == 'test' &&

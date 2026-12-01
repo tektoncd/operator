@@ -25,6 +25,7 @@ jobs:
       non-docs: ${{ steps.detect.outputs.non-docs }}
       yaml: ${{ steps.detect.outputs.yaml }}
       chart: ${{ steps.detect.outputs.chart }}
+      components: ${{ steps.detect.outputs.components }}
     steps:
     - name: Get base depth
       id: base-depth
@@ -60,9 +61,15 @@ jobs:
           YAML=$($GIT_DIFF_CMD | grep -E '\.ya?ml$' > /dev/null && echo 'true' || echo 'false')
           # Chart checks also run when their workflow changes, so edits to it get exercised
           CHART=$($GIT_DIFF_CMD | grep -E '^charts/|^\.github/workflows/helm-chart\.yaml$' > /dev/null && echo 'true' || echo 'false')
+          # Payload bumps always rewrite components.yaml. Run upgrade e2e only for those PRs.
+          COMPONENTS=false
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            COMPONENTS=$($GIT_DIFF_CMD | grep -E '^components\.yaml$' > /dev/null && echo 'true' || echo 'false')
+          fi
           echo "non-docs=${NON_DOCS}" | tee -a $GITHUB_OUTPUT
           echo "yaml=${YAML}" | tee -a $GITHUB_OUTPUT
           echo "chart=${CHART}" | tee -a $GITHUB_OUTPUT
+          echo "components=${COMPONENTS}" | tee -a $GITHUB_OUTPUT
         fi
 
         # Re-enable pipefail for subsequent commands
@@ -204,9 +211,20 @@ jobs:
     needs: [changes]
     if: ${{ needs.changes.outputs.chart == 'true' }}
     uses: ./.github/workflows/helm-chart.yaml
+  upgrade-tests:
+    name: upgrade e2e
+    needs: [changes]
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.components == 'true' }}
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    uses: ./.github/workflows/upgrade-tests.yml
+    with:
+      components_bump: true
   ci-summary:
     name: CI summary
-    needs: [build, linting, tests, generated, crd-compat, multi-arch-build, e2e-tests, helm-chart]
+    needs: [build, linting, tests, generated, crd-compat, multi-arch-build, e2e-tests, helm-chart, upgrade-tests]
     runs-on: ubuntu-latest
     if: always()
     steps:
@@ -221,6 +239,7 @@ jobs:
           "multi-arch-build=${NEEDS_MULTI_ARCH_BUILD_RESULT}"
           "e2e-tests=${NEEDS_E2E_TESTS_RESULT}"
           "helm-chart=${NEEDS_HELM_CHART_RESULT}"
+          "upgrade-tests=${NEEDS_UPGRADE_TESTS_RESULT}"
         )
         failed=0
         for r in "${results[@]}"; do
@@ -245,3 +264,4 @@ jobs:
         NEEDS_MULTI_ARCH_BUILD_RESULT: ${{ needs.multi-arch-build.result }}
         NEEDS_E2E_TESTS_RESULT: ${{ needs.e2e-tests.result }}
         NEEDS_HELM_CHART_RESULT: ${{ needs.helm-chart.result }}
+        NEEDS_UPGRADE_TESTS_RESULT: ${{ needs.upgrade-tests.result }}
