@@ -65,6 +65,7 @@ func Test_SetDefaults_PipelineProperties(t *testing.T) {
 		EnableCELInWhenExpression: ptr.Bool(config.DefaultEnableCELInWhenExpression.Enabled),
 		EnableStepActions:         ptr.Bool(config.DefaultFeatureFlags.EnableStepActions),
 		EnableParamEnum:           ptr.Bool(config.DefaultEnableParamEnum.Enabled),
+		EnableArtifacts:           ptr.Bool(config.DefaultEnableArtifacts.Enabled),
 		PipelineMetricsProperties: PipelineMetricsProperties{
 			MetricsPipelinerunDurationType: "histogram",
 			MetricsPipelinerunLevel:        "pipeline",

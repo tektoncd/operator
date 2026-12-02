@@ -121,6 +121,10 @@ func (p *Pipeline) setDefaults() {
 		p.EnableParamEnum = ptr.Bool(config.DefaultEnableParamEnum.Enabled)
 	}
 
+	if p.EnableArtifacts == nil {
+		p.EnableArtifacts = ptr.Bool(config.DefaultEnableArtifacts.Enabled)
+	}
+
 	if p.DisableInlineSpec == "" {
 		p.DisableInlineSpec = config.DefaultDisableInlineSpec
 	}

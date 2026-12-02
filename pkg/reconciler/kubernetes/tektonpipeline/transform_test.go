@@ -452,6 +452,59 @@ func TestEnableTektonOciBundlesFeatureFlag(t *testing.T) {
 	}
 }
 
+// TestEnableArtifactsFeatureFlag verifies that "enable-artifacts" is kept in sync
+// with the feature-flags ConfigMap. This exercises filterAndTransform, which is
+// also what the OpenShift reconciler runs under the hood (it extends this same
+// transform chain via NewExtendedController(OpenShiftExtension) in
+// pkg/reconciler/openshift/tektonpipeline/controller.go), so the behavior
+// verified here applies to both platforms.
+func TestEnableArtifactsFeatureFlag(t *testing.T) {
+	ctx := context.TODO()
+
+	tests := []struct {
+		name            string
+		enableArtifacts *bool
+		expectedValue   string
+	}{
+		{name: "with-true", enableArtifacts: ptr.Bool(true), expectedValue: "true"},
+		{name: "with-false", enableArtifacts: ptr.Bool(false), expectedValue: "false"},
+		{name: "with-nil", enableArtifacts: nil, expectedValue: "false"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			tp := &v1alpha1.TektonPipeline{
+				Spec: v1alpha1.TektonPipelineSpec{
+					Pipeline: v1alpha1.Pipeline{
+						PipelineProperties: v1alpha1.PipelineProperties{
+							EnableArtifacts: test.enableArtifacts,
+						},
+					},
+				},
+			}
+
+			// get manifests
+			manifest, err := common.Fetch("./testdata/tektonpipeline-feature-flags-base.yaml")
+			assert.NilError(t, err, "error on fetching testdata")
+
+			transformers := filterAndTransform(common.NoExtension(ctx))
+			_, err = transformers(ctx, &manifest, tp)
+			assert.NilError(t, err)
+
+			resources := manifest.Resources()
+			assert.Assert(t, len(resources) > 0)
+
+			featureFlagsMap := corev1.ConfigMap{}
+			err = apimachineryRuntime.DefaultUnstructuredConverter.FromUnstructured(resources[0].Object, &featureFlagsMap)
+			assert.NilError(t, err)
+
+			flagValue, found := featureFlagsMap.Data["enable-artifacts"]
+			assert.Assert(t, found == true, "'enable-artifacts' not found")
+			assert.Assert(t, flagValue == test.expectedValue, "'enable-artifacts' is not '%s'", test.expectedValue)
+		})
+	}
+}
+
 // TestTracingConfiguration verifies that tracing properties are correctly
 // populated in the config-tracing ConfigMap
 func TestTracingConfiguration(t *testing.T) {
