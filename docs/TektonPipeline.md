@@ -25,6 +25,7 @@ spec:
   disable-working-directory-overwrite: true
   disable-inline-spec: "taskrun,pipelinerun,pipeline"
   enable-api-fields: beta
+  enable-artifacts: false
   enable-bundles-resolver: true
   enable-cel-in-whenexpression: false
   enable-cluster-resolver: true
@@ -160,6 +161,10 @@ and thus should still be considered an alpha feature.
 - `enable-cel-in-whenexpression` (Default: `false`)
 
     Setting this flag to "true" will enable using CEL in when expressions.
+
+- `enable-artifacts` (Default: `false`)
+
+    Setting this flag to "true" will enable the use of `Artifacts` in `Steps`. See more info [here](https://github.com/tektoncd/pipeline/blob/main/config/config-feature-flags.yaml).
 
 - `trusted-resources-verification-no-match-policy` (Default: `ignore`)
 
