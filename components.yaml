@@ -33,7 +33,7 @@ shared-resource:
   version: v0.4.9
 shipwright-build:
   github: shipwright-io/build
-  version: v0.21.11
+  version: v0.22.0
 syncer-service:
   github: openshift-pipelines/syncer-service
   version: v0.1.1
