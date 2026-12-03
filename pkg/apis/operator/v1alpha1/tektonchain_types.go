@@ -135,6 +135,7 @@ type ChainProperties struct {
 	KMSAuthTokenPath     string `json:"signers.kms.auth.token-path,omitempty"`
 	KMSAuthOIDCPath      string `json:"signers.kms.auth.oidc.path,omitempty"`
 	KMSAuthOIDCRole      string `json:"signers.kms.auth.oidc.role,omitempty"`
+	KMSAuthOIDCTokenPath string `json:"signers.kms.auth.oidc.token-path,omitempty"`
 	KMSAuthSpireSock     string `json:"signers.kms.auth.spire.sock,omitempty"`
 	KMSAuthSpireAudience string `json:"signers.kms.auth.spire.audience,omitempty"`
 

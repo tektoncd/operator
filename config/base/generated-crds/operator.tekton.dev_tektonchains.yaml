@@ -853,6 +853,8 @@ spec:
                 type: string
               signers.kms.auth.oidc.role:
                 type: string
+              signers.kms.auth.oidc.token-path:
+                type: string
               signers.kms.auth.spire.audience:
                 type: string
               signers.kms.auth.spire.sock:

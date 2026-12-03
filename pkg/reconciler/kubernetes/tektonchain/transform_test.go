@@ -20,11 +20,13 @@ import (
 	"context"
 	"testing"
 
+	mf "github.com/manifestival/manifestival"
 	"github.com/tektoncd/operator/pkg/apis/operator/v1alpha1"
 	"github.com/tektoncd/operator/pkg/reconciler/common"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"knative.dev/pkg/ptr"
 )
@@ -176,5 +178,106 @@ func TestUpdateLeaderElectionConfigMapForChains(t *testing.T) {
 
 	if !foundConfigMap {
 		t.Errorf("Expected to find ConfigMap %s in the transformed manifest, but none was found", leaderElectionChainConfig)
+	}
+}
+
+func TestKMSAuthOIDCTokenPathInChainsConfig(t *testing.T) {
+	const (
+		oidcPathKey      = "signers.kms.auth.oidc.path"
+		oidcRoleKey      = "signers.kms.auth.oidc.role"
+		oidcTokenPathKey = "signers.kms.auth.oidc.token-path"
+	)
+
+	// want lists the OIDC keys expected in chains-config; a key that is
+	// missing from want must also be missing from the ConfigMap.
+	tests := []struct {
+		name      string
+		tokenPath string
+		want      map[string]string
+	}{
+		{
+			name:      "token path set by the user is written to chains-config",
+			tokenPath: "/var/run/secrets/tokens/vault-token",
+			want: map[string]string{
+				oidcPathKey:      "jwt",
+				oidcRoleKey:      "chains",
+				oidcTokenPathKey: "/var/run/secrets/tokens/vault-token",
+			},
+		},
+		{
+			name:      "unset token path is left out so that Chains uses its own default",
+			tokenPath: "",
+			want: map[string]string{
+				oidcPathKey: "jwt",
+				oidcRoleKey: "chains",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cr := &v1alpha1.TektonChain{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      "chains",
+					Namespace: "tekton-pipelines",
+				},
+				Spec: v1alpha1.TektonChainSpec{
+					CommonSpec: v1alpha1.CommonSpec{
+						TargetNamespace: "tekton-chains",
+					},
+					Chain: v1alpha1.Chain{
+						ChainProperties: v1alpha1.ChainProperties{
+							KMSAuthOIDCPath:      "jwt",
+							KMSAuthOIDCRole:      "chains",
+							KMSAuthOIDCTokenPath: tt.tokenPath,
+						},
+					},
+				},
+			}
+
+			chainsConfig := unstructured.Unstructured{}
+			chainsConfig.SetAPIVersion("v1")
+			chainsConfig.SetKind("ConfigMap")
+			chainsConfig.SetName(ChainsConfig)
+			chainsConfig.SetNamespace("tekton-chains")
+
+			manifest, err := mf.ManifestFrom(mf.Slice{chainsConfig})
+			if err != nil {
+				t.Fatalf("Failed to build test manifest: %v", err)
+			}
+
+			ctx := context.Background()
+			extension := common.NoExtension(ctx)
+			transformers := filterAndTransform(extension)
+			result, err := transformers(ctx, &manifest, cr)
+			if err != nil {
+				t.Fatalf("Error applying transformers: %v", err)
+			}
+
+			foundConfigMap := false
+			for _, resource := range result.Resources() {
+				if resource.GetKind() == "ConfigMap" && resource.GetName() == ChainsConfig {
+					foundConfigMap = true
+
+					cm := &corev1.ConfigMap{}
+					if err := runtime.DefaultUnstructuredConverter.FromUnstructured(resource.Object, cm); err != nil {
+						t.Fatalf("Failed to convert resource to ConfigMap: %v", err)
+					}
+
+					for _, key := range []string{oidcPathKey, oidcRoleKey, oidcTokenPathKey} {
+						got, found := cm.Data[key]
+						want, wantFound := tt.want[key]
+						if found != wantFound || got != want {
+							t.Errorf("ConfigMap %s data[%q] = %q (present: %t), want %q (present: %t)", ChainsConfig, key, got, found, want, wantFound)
+						}
+					}
+					break
+				}
+			}
+
+			if !foundConfigMap {
+				t.Errorf("Expected to find ConfigMap %s in the transformed manifest, but none was found", ChainsConfig)
+			}
+		})
 	}
 }
