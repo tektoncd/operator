@@ -23,6 +23,8 @@ import (
 	operatorfake "github.com/tektoncd/operator/pkg/client/clientset/versioned/fake"
 	"gotest.tools/v3/assert"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	k8stesting "k8s.io/client-go/testing"
 )
 
 func TestPrunerInstallerSetReleaseVersionUpdatedInPlace(t *testing.T) {
@@ -70,4 +72,46 @@ func TestPrunerInstallerSetReleaseVersionUpdatedInPlace(t *testing.T) {
 	assert.Equal(t, list.Items[0].Name, set.Name)
 	assert.Equal(t, list.Items[0].Labels[v1alpha1.ReleaseVersionKey], newVersion)
 	assert.Equal(t, list.Items[0].Annotations[v1alpha1.LastAppliedHashKey], namespace+"-"+manifestHash)
+}
+
+func prunerInstallerSet(name, setType string) *v1alpha1.TektonInstallerSet {
+	return &v1alpha1.TektonInstallerSet{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: name,
+			Labels: map[string]string{
+				v1alpha1.CreatedByKey:     labelCreatedByValue,
+				v1alpha1.InstallerSetType: setType,
+			},
+		},
+	}
+}
+
+func TestEnsureCronPrunerInstallerSetAbsentDeletesOnlyPrunerSet(t *testing.T) {
+	prunerSet := prunerInstallerSet("tektoncd-pruner-mzgk9", v1alpha1.PrunerResourceName)
+	otherSet := prunerInstallerSet("pipeline-main-static-s4gzn", "pipeline")
+	client := operatorfake.NewSimpleClientset(prunerSet, otherSet)
+	r := &Reconciler{operatorClientSet: client}
+
+	assert.NilError(t, r.ensureCronPrunerInstallerSetAbsent(t.Context()))
+
+	list, err := client.OperatorV1alpha1().TektonInstallerSets().List(t.Context(), metav1.ListOptions{})
+	assert.NilError(t, err)
+	assert.Equal(t, len(list.Items), 1)
+	assert.Equal(t, list.Items[0].Name, otherSet.Name)
+}
+
+func TestEnsureCronPrunerInstallerSetAbsentRequeuesWhileSetRemains(t *testing.T) {
+	prunerSet := prunerInstallerSet("tektoncd-pruner-mzgk9", v1alpha1.PrunerResourceName)
+	client := operatorfake.NewSimpleClientset(prunerSet)
+	client.PrependReactor("delete", "tektoninstallersets", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, nil
+	})
+	r := &Reconciler{operatorClientSet: client}
+
+	err := r.ensureCronPrunerInstallerSetAbsent(t.Context())
+	assert.Equal(t, err, v1alpha1.REQUEUE_EVENT_AFTER)
+
+	got, getErr := client.OperatorV1alpha1().TektonInstallerSets().Get(t.Context(), prunerSet.Name, metav1.GetOptions{})
+	assert.NilError(t, getErr)
+	assert.Equal(t, got.Name, prunerSet.Name)
 }

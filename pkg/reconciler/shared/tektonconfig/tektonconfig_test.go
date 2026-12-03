@@ -17,8 +17,10 @@ limitations under the License.
 package tektonconfig
 
 import (
+	"context"
 	"testing"
 
+	mf "github.com/manifestival/manifestival"
 	"github.com/tektoncd/operator/pkg/apis/operator/v1alpha1"
 	operatorfake "github.com/tektoncd/operator/pkg/client/clientset/versioned/fake"
 	"github.com/tektoncd/operator/pkg/reconciler/common"
@@ -26,8 +28,10 @@ import (
 	"github.com/tektoncd/operator/pkg/reconciler/shared/tektonconfig/upgrade"
 	"gotest.tools/v3/assert"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	discoveryfake "k8s.io/client-go/discovery/fake"
 	kubefake "k8s.io/client-go/kubernetes/fake"
+	k8stesting "k8s.io/client-go/testing"
 	"k8s.io/utils/ptr"
 	"knative.dev/pkg/apis"
 )
@@ -195,4 +199,88 @@ func TestMarkUpgradeAddsNewPipelinesAsCodeSettingsField(t *testing.T) {
 		"a PAC settings field introduced after this CR was created must be backfilled with its default on upgrade")
 	assert.Equal(t, settings[customField], customValue,
 		"upgrade defaulting must not clobber a value the user already customized")
+}
+
+// postProbe records whether PostReconcile ran while the cron-pruner set
+// was still present. Cleanup must not run before this hook.
+type postProbe struct {
+	sawPrunerSet bool
+	called       bool
+	sets         interface {
+		Get(context.Context, string, metav1.GetOptions) (*v1alpha1.TektonInstallerSet, error)
+	}
+	prunerSetName string
+}
+
+func (p *postProbe) Transformers(v1alpha1.TektonComponent) []mf.Transformer { return nil }
+func (p *postProbe) PreReconcile(context.Context, v1alpha1.TektonComponent) error {
+	return nil
+}
+func (p *postProbe) PostReconcile(ctx context.Context, _ v1alpha1.TektonComponent) error {
+	p.called = true
+	_, err := p.sets.Get(ctx, p.prunerSetName, metav1.GetOptions{})
+	p.sawPrunerSet = err == nil
+	return nil
+}
+func (p *postProbe) Finalize(context.Context, v1alpha1.TektonComponent) error { return nil }
+func (p *postProbe) GetPlatformData() string                                  { return "" }
+
+func TestDisabledCronPrunerCleanupRunsAfterPostReconcile(t *testing.T) {
+	ctx := t.Context()
+	const version = "test"
+	tc := &v1alpha1.TektonConfig{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:   v1alpha1.ConfigResourceName,
+			Labels: map[string]string{v1alpha1.ReleaseVersionKey: version},
+		},
+		Spec: v1alpha1.TektonConfigSpec{
+			CommonSpec: v1alpha1.CommonSpec{TargetNamespace: "tekton-pipelines"},
+			Profile:    v1alpha1.ProfileLite,
+			Pruner:     v1alpha1.Prune{Disabled: true},
+		},
+	}
+	tc.Spec.TektonPruner.Disabled = ptr.To(true)
+	tc.Status.SetPreUpgradeVersion(version)
+	tc.Status.SetPostUpgradeVersion(version)
+	tc.Status.MarkPreUpgradeComplete()
+	tc.Status.MarkPostUpgradeComplete()
+
+	tp := pipeline.GetTektonPipelineCR(tc, version)
+	tp.Status.MarkPreReconcilerComplete()
+	tp.Status.MarkInstallerSetAvailable()
+	tp.Status.MarkInstallerSetReady()
+	tp.Status.MarkPostReconcilerComplete()
+
+	prunerSet := &v1alpha1.TektonInstallerSet{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: "tektoncd-pruner-mzgk9",
+			Labels: map[string]string{
+				v1alpha1.CreatedByKey:     labelCreatedByValue,
+				v1alpha1.InstallerSetType: v1alpha1.PrunerResourceName,
+			},
+		},
+	}
+	op := operatorfake.NewSimpleClientset(tc, tp, prunerSet)
+	// Accept the delete but leave the set in place, as a finalizer would.
+	op.PrependReactor("delete", "tektoninstallersets", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, nil
+	})
+	probe := &postProbe{
+		sets:          op.OperatorV1alpha1().TektonInstallerSets(),
+		prunerSetName: prunerSet.Name,
+	}
+	r := &Reconciler{
+		operatorClientSet: op,
+		kubeClientSet:     kubefake.NewSimpleClientset(),
+		operatorVersion:   version,
+		extension:         probe,
+		upgrade:           upgrade.New(version, kubefake.NewSimpleClientset(), op, nil),
+	}
+
+	assert.Equal(t, r.ReconcileKind(ctx, tc), v1alpha1.REQUEUE_EVENT_AFTER)
+	assert.Assert(t, probe.called)
+	assert.Assert(t, probe.sawPrunerSet, "cleanup must run after PostReconcile")
+	_, err := op.OperatorV1alpha1().TektonPipelines().Get(ctx, v1alpha1.PipelineResourceName, metav1.GetOptions{})
+	assert.NilError(t, err)
+	assert.Assert(t, !tc.Status.IsReady())
 }

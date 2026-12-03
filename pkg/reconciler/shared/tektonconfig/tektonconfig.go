@@ -102,16 +102,8 @@ func (r *Reconciler) FinalizeKind(ctx context.Context, original *v1alpha1.Tekton
 	}
 
 	// remove pruner tektonInstallerSet
-	labelSelector, err := common.LabelSelector(prunerInstallerSetLabel)
-	if err != nil {
-		return err
-	}
-	if err := r.operatorClientSet.OperatorV1alpha1().TektonInstallerSets().DeleteCollection(
-		ctx,
-		metav1.DeleteOptions{},
-		metav1.ListOptions{LabelSelector: labelSelector},
-	); err != nil {
-		logger.Error("failed to delete pruner installerSet", err)
+	if err := r.ensureCronPrunerInstallerSetAbsent(ctx); err != nil {
+		logger.Errorw("failed to delete pruner installerSet", "error", err)
 		return err
 	}
 
@@ -484,6 +476,16 @@ func (r *Reconciler) ReconcileKind(ctx context.Context, tc *v1alpha1.TektonConfi
 		}
 		logger.Errorw("Post-reconcile hook failed", "error", err)
 		return err
+	}
+
+	// Job-pruner RBAC is owned by TektonConfig. Delete it after PostReconcile
+	// so a cleanup error cannot skip Dashboard, Pipelines as Code, or Shipwright.
+	if tc.Spec.Pruner.Disabled {
+		if err := r.ensureCronPrunerInstallerSetAbsent(ctx); err != nil {
+			logger.Errorw("cron pruner installer set cleanup pending", "error", err)
+			tc.Status.MarkNotReady("cron pruner installer set cleanup pending")
+			return v1alpha1.REQUEUE_EVENT_AFTER
+		}
 	}
 
 	tc.Status.MarkPostInstallComplete()
