@@ -55,7 +55,7 @@ The operator codebase integrates all tektoncd component into one
 place, it is a critical piece and need to be heavily tested so that we
 feel confident to release it.
 
-- Upgrade tests
+- Upgrade
 - Running component tests on top of an operator installation
 - etc…
 

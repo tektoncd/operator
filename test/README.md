@@ -1,6 +1,6 @@
 # Tests
 
-## Upgrade tests
+## Upgrade
 
 Install the latest released operator, create workloads, upgrade to the current
 checkout, assert TektonConfig pre/post upgrade versions, then re-check workloads.
@@ -9,20 +9,38 @@ checkout, assert TektonConfig pre/post upgrade versions, then re-check workloads
 # Cluster already exists
 export E2E_SKIP_CLUSTER_CREATION=true
 export KO_DOCKER_REPO=<container image registry>
-./test/upgrade-tests.sh
+./test/upgrade.sh
 ```
 
 Optional: set `UPGRADE_VERSION` (default `upgrade-test-<git-short-sha>`). The
 script patches `VERSION` in the operator Deployment and `tekton-operator-info`
 ConfigMap before `make apply` so upgrade hooks actually run.
 
+`UPGRADE_PROFILE` selects what TektonConfig is upgraded:
+
+- `default` (the nightly and `/test upgrade`): after the release install is
+  Ready, set `spec.pruner.disabled=true` and `spec.tektonpruner.disabled=false`,
+  then upgrade. The workload is one `Task` and one `TaskRun`.
+- `all`: also install cert-manager and upstream Kueue, and enable Shipwright
+  and Tekton Kueue. Multi-cluster stays disabled, so the proxy and syncer are
+  not installed.
+
+```bash
+UPGRADE_PROFILE=all ./test/upgrade.sh
+```
+
 ### CI
 
-- **Nightly** (periodic): `.github/workflows/upgrade-tests.yml` runs at 02:00 UTC
-  on `main`. It does **not** run on every PR.
+- **Main component bump**: a pull request into `main` that changes
+  `components.yaml` runs the default upgrade job from `.github/workflows/ci.yaml`.
+  CI summary fails if the upgrade fails. Release-branch bumps and other PRs skip it.
+- **Nightly** (periodic): `.github/workflows/upgrade.yml` runs at 02:00 UTC
+  on `main` with `UPGRADE_PROFILE=default`.
+- **Upgrade all** (periodic): `.github/workflows/upgrade-all.yml` runs at
+  04:00 UTC on `main` with `UPGRADE_PROFILE=all`. It is not a PR check.
 - **On demand on a PR**: comment `/test upgrade` (requires write access). See
-  `.github/workflows/slash.yml`.
-- **Manual**: Actions → "Upgrade tests" → Run workflow.
+  `.github/workflows/slash.yml`. That runs the default profile against the PR head.
+- **Manual**: Actions → "Upgrade" or "Upgrade all" → Run workflow.
 
 ## Run E2E Tests Locally
 
