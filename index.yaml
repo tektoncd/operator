@@ -77,6 +77,21 @@ entries:
     - https://github.com/tektoncd/operator/releases/download/tekton-operator-0.81.0/tekton-operator-0.81.0.tgz
     version: 0.81.0
   - apiVersion: v2
+    appVersion: v0.80.1
+    created: "2026-12-04T09:13:27.8035671Z"
+    description: A Helm chart to deploy the Tekton Operator and its CRDs
+    digest: a9ff8fc3e7d7afe2abe46fab7802d737a1b6031a32e3f733cf20520a6b6cd292
+    maintainers:
+    - email: jack.henschel@cern.ch
+      name: Jack Henschel
+    name: tekton-operator
+    sources:
+    - https://github.com/tektoncd/operator
+    type: application
+    urls:
+    - https://github.com/tektoncd/operator/releases/download/tekton-operator-0.80.1/tekton-operator-0.80.1.tgz
+    version: 0.80.1
+  - apiVersion: v2
     appVersion: 0.80.0
     created: "2026-06-09T09:47:41.992858357Z"
     description: A Helm chart to deploy the Tekton Operator and its CRDs
@@ -377,4 +392,4 @@ entries:
     urls:
     - https://github.com/tektoncd/operator/releases/download/tekton-operator-chart-0.61.0/tekton-operator-chart-0.61.0.tgz
     version: 0.61.0
-generated: "2026-11-16T12:25:06.031441046Z"
+generated: "2026-12-04T09:13:27.803749272Z"
