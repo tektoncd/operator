@@ -12,7 +12,7 @@ token on the first line of a PR comment (see
 | Goal | How |
 |------|-----|
 | Re-run **failed** Actions on a PR | Comment `/retest` |
-| Run upgrade e2e against a PR head | Comment `/test upgrade` |
+| Run upgrade against a PR head | Comment `/test upgrade` |
 | Cherry-pick a **merged** PR | Comment `/cherry-pick <branch> [branch…]` |
 | Re-run a specific workflow run | Actions UI → failed run → **Re-run failed jobs** / **Re-run all jobs** |
 | Start a workflow that supports it | Actions → workflow → **Run workflow** (`workflow_dispatch`) |
@@ -27,7 +27,7 @@ These run on pull requests and/or pushes to `main` (unless noted).
 
 | Workflow | File | Function | When it runs | Force run |
 |----------|------|----------|--------------|-----------|
-| **ci** | [`ci.yaml`](../.github/workflows/ci.yaml) | Path-filtered gate: build, lint (gofmt, golangci-lint, yamllint, licenses), unit+race tests, codegen verify, multi-arch `ko resolve`, kind e2e (via e2e-matrix), helm lint when charts change; **CI summary** aggregates results | `pull_request`, `push` to `main` | `/retest` or Actions re-run. Docs-only PRs skip most jobs (`non-docs` filter). |
+| **ci** | [`ci.yaml`](../.github/workflows/ci.yaml) | Path-filtered gate: build, lint (gofmt, golangci-lint, yamllint, licenses), unit+race tests, codegen verify, multi-arch `ko resolve`, kind e2e (via e2e-matrix), helm lint when charts change, default upgrade when a PR into `main` changes `components.yaml`; **CI summary** aggregates results | `pull_request`, `push` to `main` | `/retest` or Actions re-run. Docs-only PRs skip most jobs (`non-docs` filter). |
 | **Tekton Integration** | [`e2e-matrix.yml`](../.github/workflows/e2e-matrix.yml) | Kind e2e matrix (`k8s-oldest` / `k8s-latest`) | Called from **ci** only (`workflow_call`) | Re-run the **ci** workflow (or `/retest`). Not runnable alone from the UI. |
 | **Helm Chart** | [`helm-chart.yaml`](../.github/workflows/helm-chart.yaml) | `helm lint` for charts | Called from **ci** when `charts/` or this workflow file changes | Same as above. |
 | **Go coverage** | [`go-coverage.yml`](../.github/workflows/go-coverage.yml) | Unit coverage + Codecov / PR comment | `pull_request`/`push` to `main`; schedule every 2 months; `workflow_dispatch` | Actions → **Go coverage** → Run workflow, or re-run the check. |
@@ -45,7 +45,8 @@ After change detection:
 5. **Multi-arch build** — `ko resolve` for kubernetes and openshift
 6. **e2e-tests** — reusable e2e-matrix (kind)
 7. **helm-chart** — only if chart paths changed
-8. **CI summary** — fails if any required job failed (skipped counts as OK)
+8. **upgrade** — only on a pull request into `main` that changes `components.yaml` (payload bump). Calls [`upgrade.yml`](../.github/workflows/upgrade.yml) with the default profile. Release-branch bumps skip it. Skipped otherwise, which CI summary treats as success
+9. **CI summary** — fails if any required job failed (skipped counts as OK)
 
 ## On-demand and chatops
 
@@ -54,7 +55,8 @@ After change detection:
 | **Slash Command Routing** | [`slash.yml`](../.github/workflows/slash.yml) | Routes PR comments to other workflows | `issue_comment` created | N/A (trigger by commenting) |
 | **Rerun Failed Actions** | [`chatops_retest.yaml`](../.github/workflows/chatops_retest.yaml) | Re-runs failed PR checks | `repository_dispatch` `retest-command` | `/retest` |
 | **Cherry Pick Command** | [`cherry-pick-command.yaml`](../.github/workflows/cherry-pick-command.yaml) | Cherry-picks a merged PR onto release branch(es) | `repository_dispatch` `cherry-pick-command` | `/cherry-pick release-vX.Y.x` |
-| **Upgrade tests** | [`upgrade-tests.yml`](../.github/workflows/upgrade-tests.yml) | Latest release → workloads → upgrade to HEAD → assert | Nightly 02:00 UTC; `workflow_dispatch`; `/test upgrade` on a PR | Comment `/test upgrade`, or Actions → **Upgrade tests** → Run workflow. **Does not run on every PR.** See also [test/README.md](../test/README.md). |
+| **Upgrade** | [`upgrade.yml`](../.github/workflows/upgrade.yml) | Latest release → event-based pruner → workloads → upgrade to HEAD → assert | Nightly 02:00 UTC; `workflow_dispatch`; `/test upgrade` on a PR; also called by **ci** when a PR into `main` changes `components.yaml` | Comment `/test upgrade`, or Actions → **Upgrade** → Run workflow. A main payload-bump PR runs it as part of **ci**. Release-branch bumps and other PRs do not. See also [test/README.md](../test/README.md). |
+| **Upgrade all** | [`upgrade-all.yml`](../.github/workflows/upgrade-all.yml) | Same upgrade, plus cert-manager, upstream Kueue, Shipwright, and Tekton Kueue. Multi-cluster stays off | Nightly 04:00 UTC; `workflow_dispatch` | Actions → **Upgrade all** → Run workflow. **Not a PR check.** |
 
 ## Scheduled maintenance / automation
 

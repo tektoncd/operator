@@ -1,0 +1,86 @@
+# Upgrade all:
+#   cert-manager + upstream Kueue → latest release → enable Shipwright and
+#   Tekton Kueue (multi-cluster off) → workloads → upgrade to HEAD.
+#
+# Not a PR check. The default upgrade job stays on the release TektonConfig
+# plus the event-based pruner.
+#
+# Triggers:
+#   - nightly schedule
+#   - workflow_dispatch (manual)
+
+name: Upgrade all
+
+on:  # yamllint disable-line rule:truthy
+  schedule:
+  # Nightly at 04:00 UTC, after the default upgrade job at 02:00 UTC.
+  - cron: '0 4 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  upgrade-all:
+    name: upgrade all
+    runs-on: ubuntu-latest
+    # Cert-manager, Kueue, and Shipwright need longer than the default job.
+    timeout-minutes: 90
+    if: github.repository_owner == 'tektoncd'
+    concurrency:
+      group: upgrade-all-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      KO_DOCKER_REPO: registry.local:5000/tekton
+      KO_FLAGS: --insecure-registry
+      CLUSTER_DOMAIN: c${{ github.run_id }}.local
+      ARTIFACTS: ${{ github.workspace }}/artifacts
+      TARGET: kubernetes
+      UPGRADE_PROFILE: all
+      # tekton-kueue v0.5.0 builds against this Kueue release.
+      KUEUE_VERSION: v0.19.14
+      UPGRADE_PROFILE_READY_TIMEOUT: "1500"
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+      with:
+        go-version-file: "go.mod"
+
+    - uses: ko-build/setup-ko@61b4d1d396f5b2e7d6bb6fefdce3dc38d1a13445  # v0.10
+
+    - name: Install Dependencies
+      run: |
+        echo '::group:: created required folders'
+        mkdir -p "${ARTIFACTS}"
+        echo '::endgroup::'
+        echo "${GOPATH}/bin" >> "$GITHUB_PATH"
+
+    - name: Run upgrade all
+      run: |
+        ./hack/setup-kind.sh \
+          --registry-url $(echo ${KO_DOCKER_REPO} | cut -d'/' -f 1) \
+          --cluster-suffix c${{ github.run_id }}.local \
+          --nodes 3 \
+          --k8s-version v1.34.x \
+          --e2e-script ./test/upgrade.sh \
+          --e2e-env ./test/e2e-tests-kind.env
+
+    - name: Upload test results
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: upgrade-all-artifacts
+        path: ${{ env.ARTIFACTS }}
+
+    - uses: chainguard-dev/actions/kind-diag@2993c8809dbe6a42dd25a9029084911611d971d2  # v1.8.3
+      if: ${{ failure() }}
+      with:
+        artifact-name: upgrade-all-logs
