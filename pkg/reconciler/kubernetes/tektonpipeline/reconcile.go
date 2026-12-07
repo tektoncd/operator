@@ -105,8 +105,9 @@ func (r *Reconciler) ReconcileKind(ctx context.Context, tp *v1alpha1.TektonPipel
 		logger.Debug("Deployment installer set deleted")
 	} else {
 		// Pipeline controller is deployed as deployment, ensure statefulset installerset is deleted
+		logger.Debugw("Cleaning up statefulset installer set", "usingDeployment", true)
 		if err := r.installerSetClient.CleanupSubTypeStatefulset(ctx); err != nil {
-			logger.Debugw("Cleaning up statefulset installer set", "usingDeployment", true)
+			logger.Errorw("Failed to delete main statefulset installer set", "error", err)
 			return err
 		}
 		logger.Debug("Statefulset installer set deleted")

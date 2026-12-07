@@ -17,14 +17,18 @@ limitations under the License.
 package client
 
 import (
+	"sort"
 	"strings"
 	"testing"
 
 	"github.com/tektoncd/operator/pkg/apis/operator/v1alpha1"
 	"github.com/tektoncd/operator/pkg/client/clientset/versioned/fake"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 	"gotest.tools/v3/assert"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"knative.dev/pkg/logging"
 	testing2 "knative.dev/pkg/reconciler/testing"
 )
 
@@ -162,6 +166,82 @@ func TestInstallerSetClient_Cleanup(t *testing.T) {
 			if strings.Contains(list.Items[0].GetName(), tt.setType) {
 				t.Fatalf("installer set %s should have been deleted but", list.Items[0].GetName())
 			}
+		})
+	}
+}
+
+func TestInstallerSetClient_CleanupSubType(t *testing.T) {
+	mainSet := func(name string) *v1alpha1.TektonInstallerSet {
+		return &v1alpha1.TektonInstallerSet{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: name,
+				Labels: map[string]string{
+					v1alpha1.CreatedByKey:     v1alpha1.KindTektonPipeline,
+					v1alpha1.InstallerSetType: InstallerTypeMain,
+				},
+			},
+		}
+	}
+
+	tests := []struct {
+		name      string
+		existing  []string
+		subType   string
+		remaining []string
+		warnings  int
+	}{
+		{
+			name:      "statefulset subtype absent",
+			existing:  []string{"pipeline-main-static-abc", "pipeline-main-deployment-def"},
+			subType:   InstallerSubTypeStatefulset,
+			remaining: []string{"pipeline-main-deployment-def", "pipeline-main-static-abc"},
+		},
+		{
+			name:      "deployment subtype deleted",
+			existing:  []string{"pipeline-main-static-abc", "pipeline-main-deployment-def"},
+			subType:   InstallerSubTypeDeployment,
+			remaining: []string{"pipeline-main-static-abc"},
+		},
+		{
+			name:      "duplicate statefulset sets",
+			existing:  []string{"pipeline-main-static-abc", "pipeline-main-statefulset-def", "pipeline-main-statefulset-ghi"},
+			subType:   InstallerSubTypeStatefulset,
+			remaining: []string{"pipeline-main-static-abc"},
+			warnings:  1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, _ := testing2.SetupFakeContext(t)
+			core, logs := observer.New(zap.WarnLevel)
+			ctx = logging.WithLogger(ctx, zap.New(core).Sugar())
+
+			runObj := []runtime.Object{}
+			for _, name := range tt.existing {
+				runObj = append(runObj, mainSet(name))
+			}
+			fakeClient := fake.NewSimpleClientset(runObj...)
+			client := NewInstallerSetClient(fakeClient.OperatorV1alpha1().TektonInstallerSets(), "devel", "test-version", v1alpha1.KindTektonPipeline, &testMetrics{})
+
+			var err error
+			switch tt.subType {
+			case InstallerSubTypeDeployment:
+				err = client.CleanupSubTypeDeployment(ctx)
+			case InstallerSubTypeStatefulset:
+				err = client.CleanupSubTypeStatefulset(ctx)
+			}
+			assert.NilError(t, err)
+
+			list, err := fakeClient.OperatorV1alpha1().TektonInstallerSets().List(ctx, metav1.ListOptions{})
+			assert.NilError(t, err)
+			remaining := []string{}
+			for _, is := range list.Items {
+				remaining = append(remaining, is.GetName())
+			}
+			sort.Strings(remaining)
+			assert.DeepEqual(t, remaining, tt.remaining)
+			assert.Equal(t, logs.Len(), tt.warnings)
 		})
 	}
 }
