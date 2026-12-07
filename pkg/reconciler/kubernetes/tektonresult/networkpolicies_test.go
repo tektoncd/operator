@@ -34,6 +34,7 @@ func TestResultsDefaultPolicies(t *testing.T) {
 		"results-watcher",
 		"results-retention-policy-agent",
 		"results-postgres",
+		"results-db-admin",
 	}
 	if len(policies) != len(wantNames) {
 		t.Fatalf("expected %d policies, got %d", len(wantNames), len(policies))
@@ -71,6 +72,20 @@ func TestResultsDefaultPolicies(t *testing.T) {
 	assertIngressHasPort(t, "results-postgres", postgres.Spec.Ingress, 5432)
 	assertIngressFromApp(t, "results-postgres", postgres.Spec.Ingress, "tekton-results-api")
 	assertIngressFromApp(t, "results-postgres", postgres.Spec.Ingress, "tekton-results-retention-policy-agent")
+	assertIngressFromLabel(t, "results-postgres", postgres.Spec.Ingress, "app.kubernetes.io/name", "tekton-results-db-migrate")
+
+	admin := byName["results-db-admin"]
+	if admin.Spec.PodSelector.MatchLabels["app.kubernetes.io/name"] != "tekton-results-db-migrate" {
+		t.Errorf("results-db-admin: selector = %#v", admin.Spec.PodSelector.MatchLabels)
+	}
+	if got := len(admin.Spec.Egress); got != 2 {
+		t.Fatalf("results-db-admin: expected 2 egress rules (DNS + DB), got %d", got)
+	}
+	assertEgressHasDNS(t, "results-db-admin", admin.Spec.Egress, 5353)
+	assertEgressHasDBPort(t, "results-db-admin", admin.Spec.Egress, 5432)
+	if len(admin.Spec.Ingress) != 0 {
+		t.Errorf("results-db-admin: expected no ingress rules, got %d", len(admin.Spec.Ingress))
+	}
 }
 
 func TestResultsDefaultPoliciesUsesSpecPorts(t *testing.T) {
@@ -91,6 +106,8 @@ func TestResultsDefaultPoliciesUsesSpecPorts(t *testing.T) {
 	assertIngressHasPort(t, "results-watcher", byName["results-watcher"].Spec.Ingress, 19090)
 	assertEgressHasDBPort(t, "results-retention-policy-agent", byName["results-retention-policy-agent"].Spec.Egress, 15432)
 	assertIngressHasPort(t, "results-postgres", byName["results-postgres"].Spec.Ingress, 15432)
+	assertEgressHasDBPort(t, "results-db-admin", byName["results-db-admin"].Spec.Egress, 15432)
+	assertEgressHasDNS(t, "results-db-admin", byName["results-db-admin"].Spec.Egress, 53)
 }
 
 func TestPortOrDefault(t *testing.T) {
@@ -127,8 +144,8 @@ func TestGenerateResultsNetworkPolicies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
-	if got := len(m.Resources()); got != 5 {
-		t.Errorf("expected 5 resources (deny + 4 defaults), got %d", got)
+	if got := len(m.Resources()); got != 6 {
+		t.Errorf("expected 6 resources (deny + 5 defaults), got %d", got)
 	}
 
 	disabled, err := networkpolicy.Generate(
@@ -221,4 +238,16 @@ func assertIngressFromApp(t *testing.T, policy string, rules []networkingv1.Netw
 		}
 	}
 	t.Errorf("%s: expected ingress From app=%s", policy, app)
+}
+
+func assertIngressFromLabel(t *testing.T, policy string, rules []networkingv1.NetworkPolicyIngressRule, key, value string) {
+	t.Helper()
+	for _, rule := range rules {
+		for _, peer := range rule.From {
+			if peer.PodSelector != nil && peer.PodSelector.MatchLabels[key] == value {
+				return
+			}
+		}
+	}
+	t.Errorf("%s: expected ingress From %s=%s", policy, key, value)
 }

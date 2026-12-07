@@ -149,6 +149,13 @@ func resultsDefaultPolicies(params networkpolicy.PlatformParams, props v1alpha1.
 									MatchLabels: map[string]string{"app": "tekton-results-retention-policy-agent"},
 								},
 							},
+							{
+								PodSelector: &metav1.LabelSelector{
+									MatchLabels: map[string]string{
+										"app.kubernetes.io/name": "tekton-results-db-migrate",
+									},
+								},
+							},
 						},
 						Ports: []networkingv1.NetworkPolicyPort{
 							{Protocol: &tcp, Port: &postgresPort},
@@ -157,6 +164,24 @@ func resultsDefaultPolicies(params networkpolicy.PlatformParams, props v1alpha1.
 				},
 				Egress: []networkingv1.NetworkPolicyEgressRule{
 					networkpolicy.DNSEgressRule(params),
+				},
+			},
+		},
+		{
+			ObjectMeta: metav1.ObjectMeta{Name: "results-db-admin"},
+			Spec: networkingv1.NetworkPolicySpec{
+				PodSelector: metav1.LabelSelector{
+					MatchLabels: map[string]string{
+						"app.kubernetes.io/name": "tekton-results-db-migrate",
+					},
+				},
+				PolicyTypes: []networkingv1.PolicyType{
+					networkingv1.PolicyTypeIngress,
+					networkingv1.PolicyTypeEgress,
+				},
+				Egress: []networkingv1.NetworkPolicyEgressRule{
+					networkpolicy.DNSEgressRule(params),
+					dbEgress,
 				},
 			},
 		},
@@ -189,6 +214,7 @@ func defaultDenyPolicy() networkingv1.NetworkPolicy {
 						"tekton-results-watcher",
 						"tekton-results-retention-policy-agent",
 						"tekton-results-postgres",
+						"tekton-results-db-migrate",
 					},
 				},
 			},

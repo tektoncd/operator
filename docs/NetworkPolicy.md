@@ -160,7 +160,7 @@ spec:
 
 | Policy | Direction | Port | Source / Destination |
 |---|---|---|---|
-| `results-default-deny` | deny all | — | Pods with `app.kubernetes.io/name` in Results API, watcher, retention-policy-agent, postgres |
+| `results-default-deny` | deny all | — | Pods with `app.kubernetes.io/name` in Results API, watcher, retention-policy-agent, postgres, db-migrate |
 | `results-api` | ingress | TCP/8080 | All namespaces (Console Plugin, CLI, routes, watcher, internal clients) |
 | | ingress | TCP/9090 | Prometheus namespace |
 | | egress | UDP+TCP/53 (K8s) or 5353 (OpenShift) | DNS resolver pods |
@@ -171,10 +171,16 @@ spec:
 | | egress | all | API server (all egress allowed — NP cannot select host-network endpoints; also covers Results API) |
 | `results-retention-policy-agent` | egress | UDP+TCP/53 or 5353 | DNS resolver pods |
 | | egress | TCP/`db_port` (default 5432) | Any destination (in-cluster or external DB) |
-| `results-postgres` | ingress | TCP/`db_port` | Results API and retention-policy-agent pods only |
+| `results-postgres` | ingress | TCP/`db_port` | Results API, retention-policy-agent, and `tekton-results-db-migrate` pods |
 | | egress | UDP+TCP/53 or 5353 | DNS resolver pods |
+| `results-db-admin` | egress | UDP+TCP/53 or 5353 | DNS resolver pods |
+| | egress | TCP/`db_port` (default 5432) | Any destination (in-cluster or external DB) |
 
-API and retention DB egress is **port-only** (no pod/CIDR peer). NetworkPolicy cannot
+`results-db-admin` selects pods labeled `app.kubernetes.io/name=tekton-results-db-migrate`.
+The migrate Job ships with that label. It has no ingress rules and no API-server
+egress.
+
+API, retention, and db-migrate DB egress is **port-only** (no pod/CIDR peer). NetworkPolicy cannot
 match on hostname or JDBC URL, so restricting `To` to in-cluster postgres pods would
 break external databases. Configure `db_host` / `db_port` as usual; when `db_port`
 changes in the Results Spec, the operator regenerates these policies on reconcile.
@@ -182,9 +188,9 @@ No custom NetworkPolicy is required for an external database.
 
 #### Administrative / debug access to in-cluster Postgres
 
-`results-postgres` ingress allows only Results API and retention-policy-agent pods.
-One-off workloads (DB migrations, `psql` debug pods) are otherwise dropped once
-NetworkPolicy is enabled.
+`results-postgres` ingress allows Results API, retention-policy-agent, and the
+`tekton-results-db-migrate` Job. One-off workloads (`psql` debug pods) are otherwise
+dropped once NetworkPolicy is enabled.
 
 **Recommended:** add a dedicated temporary NetworkPolicy that allows a dedicated
 admin label. Do **not** reuse `app: tekton-results-api` on a debug pod — that label
@@ -236,7 +242,7 @@ spec:
                 port: 5432
 ```
 
-Label the migration/`psql` pod with `app: tekton-results-db-admin`, then remove the
+Label the `psql` pod with `app: tekton-results-db-admin`, then remove the
 policy (or the `policies` entry) when finished.
 
 **Emergency only:** temporarily set `spec.networkPolicy.disabled: true` (on
