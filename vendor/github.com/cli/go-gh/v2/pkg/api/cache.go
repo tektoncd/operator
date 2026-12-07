@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -48,7 +50,12 @@ func isCacheableRequest(req *http.Request) bool {
 	return false
 }
 
-func isCacheableResponse(res *http.Response) bool {
+// isCacheableResponse reports whether res may be cached. Responses with a status code in extraStatuses are cached
+// even if they would not be by default.
+func isCacheableResponse(res *http.Response, extraStatuses []int) bool {
+	if slices.Contains(extraStatuses, res.StatusCode) {
+		return true
+	}
 	return res.StatusCode < 500 && res.StatusCode != 403
 }
 
@@ -101,16 +108,22 @@ func (crt cacheRoundTripper) RoundTrip(req *http.Request) (*http.Response, error
 		crt.fs.ttl = reqTTL
 	}
 
+	statuses := requestCacheStatuses(req)
 	key, keyErr := cacheKey(req)
 	if keyErr == nil {
 		if res, err := crt.fs.read(key); err == nil {
-			res.Request = req
-			return res, nil
+			// The cache key does not cover the allowed statuses, so a response cached for a request that opted into
+			// caching its status must not be served to a request that did not.
+			if isCacheableResponse(res, statuses) {
+				res.Request = req
+				return res, nil
+			}
+			res.Body.Close()
 		}
 	}
 
 	res, err := crt.rt.RoundTrip(req)
-	if err == nil && keyErr == nil && isCacheableResponse(res) {
+	if err == nil && keyErr == nil && isCacheableResponse(res, statuses) {
 		_ = crt.fs.store(key, res)
 	}
 
@@ -118,6 +131,21 @@ func (crt cacheRoundTripper) RoundTrip(req *http.Request) (*http.Response, error
 	crt.fs.ttl = origTTL
 
 	return res, err
+}
+
+// requestCacheStatuses returns the status codes listed in the request's X-GH-CACHE-STATUSES header, which lets an
+// individual request cache responses that are not cached by default, such as 403 responses. The header value is a
+// comma-separated list of status codes, for example "403,404". Entries that are not valid status codes are ignored.
+func requestCacheStatuses(req *http.Request) []int {
+	var statuses []int
+	for s := range strings.SplitSeq(req.Header.Get("X-GH-CACHE-STATUSES"), ",") {
+		status, err := strconv.Atoi(strings.TrimSpace(s))
+		if err != nil || status < 100 || status > 999 {
+			continue
+		}
+		statuses = append(statuses, status)
+	}
+	return statuses
 }
 
 // Allow an individual request to override cache options.
