@@ -221,7 +221,7 @@ jobs:
       contents: read
       pull-requests: write
       issues: write
-    uses: $/.github/workflows/upgrade.yml
+    uses: ./.github/workflows/upgrade.yml
     with:
       components_bump: true
   ci-summary:
