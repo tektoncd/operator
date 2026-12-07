@@ -17,7 +17,7 @@ require (
 	github.com/openshift/apiserver-library-go v0.0.0-20261105191743-7aae4f33b4b4
 	github.com/openshift/client-go v0.0.0-20261109191322-505de3dc15d7
 	github.com/openshift/library-go v0.0.0-20261109153404-875016c9e2f8
-	github.com/sigstore/cosign/v2 v2.6.5
+	github.com/sigstore/cosign/v2 v2.6.6
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
 	github.com/tektoncd/pipeline v1.15.6
