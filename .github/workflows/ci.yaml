@@ -63,7 +63,7 @@ jobs:
           CHART=$($GIT_DIFF_CMD | grep -E '^charts/|^\.github/workflows/helm-chart\.yaml$' > /dev/null && echo 'true' || echo 'false')
           # Payload bumps rewrite components.yaml. Run the default upgrade only
           # for PRs into main so release-branch bumps stay out while we watch this.
-          # Use Actions env vars, not ${{ }} expansion, inside the shell script.
+          # Use Actions env vars, not expression expansion, inside the shell script.
           COMPONENTS=false
           if [[ "${GITHUB_EVENT_NAME}" == "pull_request" && "${GITHUB_BASE_REF}" == "main" ]]; then
             COMPONENTS=$($GIT_DIFF_CMD | grep -E '^components\.yaml$' > /dev/null && echo 'true' || echo 'false')
