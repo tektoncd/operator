@@ -66,6 +66,7 @@ func TestTektonResultNetworkPolicy(t *testing.T) {
 		"results-watcher",
 		"results-retention-policy-agent",
 		"results-postgres",
+		"results-db-admin",
 	}
 
 	t.Run("default-policies-created", func(t *testing.T) {
