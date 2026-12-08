@@ -326,46 +326,46 @@ image-substitutions:
         envKeys:
           - IMAGE_PIPELINES_CONSOLE_PLUGIN_LEGACY
 
-# Shipwright Build (OpenShift Builds 1.9.2). The OpenShift Builds entries below, including
-# the CSI node-driver-registrar, use the digests listed by its bundle in the Red Hat catalog:
-#   curl -s 'https://catalog.redhat.com/api/containers/v1/operators/bundles?filter=package==openshift-builds-operator;version==1.9.2&include=data.related_images' | jq -r '.data[0].related_images[].image'
-- image: registry.redhat.io/openshift-builds/openshift-builds-controller-rhel10@sha256:9dc58bff72ffe2ed6cf346b095f712714b69f9e101556cc368685ba66443b9c9
+# OpenShift Builds 1.10.0. The OpenShift Builds entries below, including the following:
+# Shipwright Build Controller and Webhook
+- image: registry.redhat.io/openshift-builds/openshift-builds-controller-rhel9@sha256:347c940785732eb99e45fa77b5c8c5d7cdeb8d36a87eed8d624aa5aee05c775f
   replaceLocations:
     envTargets:
       - deploymentName: openshift-pipelines-operator
         containerName: openshift-pipelines-operator-lifecycle
         envKeys:
           - IMAGE_SHIPWRIGHT_BUILD_SHIPWRIGHT_BUILD
-- image: registry.redhat.io/openshift-builds/openshift-builds-webhook-rhel10@sha256:5e778b837f20150459176c415a18a59118ac4555e7f9f6d580905530e9cb3aff
+- image: registry.redhat.io/openshift-builds/openshift-builds-webhook-rhel9@sha256:9c212e0d9639d3323e06741561c5a836f703f8dd166578fe9720038cd6af52d7
   replaceLocations:
     envTargets:
       - deploymentName: openshift-pipelines-operator
         containerName: openshift-pipelines-operator-lifecycle
         envKeys:
           - IMAGE_SHIPWRIGHT_BUILD_SHIPWRIGHT_BUILD_WEBHOOK
-# Shipwright Build step images (delivered to the controller via env vars)
-- image: registry.redhat.io/openshift-builds/openshift-builds-git-cloner-rhel10@sha256:eae83f8f52362abf2191a717b19faf9811ad689d2857c38201b95b87fc6187e6
+
+# Shipwright Build operand images (delivered to the controller via env vars)
+- image: registry.redhat.io/openshift-builds/openshift-builds-git-cloner-rhel9@sha256:9ea745ccb4df01e326dbde4191c2e29f572f4a8a0f6eef8bb9a8af4657961015
   replaceLocations:
     envTargets:
       - deploymentName: openshift-pipelines-operator
         containerName: openshift-pipelines-operator-lifecycle
         envKeys:
           - IMAGE_SHIPWRIGHT_BUILD_GIT_CONTAINER_IMAGE
-- image: registry.redhat.io/openshift-builds/openshift-builds-image-processing-rhel10@sha256:d054d8456e3e10299ff2032da471776115a393e73853ce041e57caeff26c4c97
+- image: registry.redhat.io/openshift-builds/openshift-builds-image-processing-rhel9@sha256:c271df92bac7065a9d516ffa9ac14e73e3a625b46b32199cb19c9ccda8015c48
   replaceLocations:
     envTargets:
       - deploymentName: openshift-pipelines-operator
         containerName: openshift-pipelines-operator-lifecycle
         envKeys:
           - IMAGE_SHIPWRIGHT_BUILD_IMAGE_PROCESSING_CONTAINER_IMAGE
-- image: registry.redhat.io/openshift-builds/openshift-builds-image-bundler-rhel10@sha256:2cab1f8aefef9ccf35d7512691505512bea68f421f219cc28ce14468e750a9db
+- image: registry.redhat.io/openshift-builds/openshift-builds-image-bundler-rhel9@sha256:a2270a8fcc00879dbb30a2cf6c210abbd9f136b0fdaaec41555a86e2a2dd4f5d
   replaceLocations:
     envTargets:
       - deploymentName: openshift-pipelines-operator
         containerName: openshift-pipelines-operator-lifecycle
         envKeys:
           - IMAGE_SHIPWRIGHT_BUILD_BUNDLE_CONTAINER_IMAGE
-- image: registry.redhat.io/openshift-builds/openshift-builds-waiters-rhel10@sha256:8ab2597131650c3e8a437cd06e129456351bf84a4103dbde74cd47590fb80ffa
+- image: registry.redhat.io/openshift-builds/openshift-builds-waiters-rhel9@sha256:37e65bfb6991e6e53c60f90f1f5a6f83b689963c79b0a224a474d23cbcde8559
   replaceLocations:
     envTargets:
       - deploymentName: openshift-pipelines-operator
@@ -374,23 +374,23 @@ image-substitutions:
           - IMAGE_SHIPWRIGHT_BUILD_WAITER_CONTAINER_IMAGE
 
 # Shared Resource (CSI driver) - OpenShift only
-- image: registry.redhat.io/openshift-builds/openshift-builds-shared-resource-rhel10@sha256:e4e5789563c33ec51ed08d85e5880bf43aba564afd30b71db71677b2f91fd8e3
+- image: registry.redhat.io/openshift-builds/openshift-builds-shared-resource-rhel9@sha256:a1adfabfa77d3f530878cd806a867529cde108172e873d7df7787ad1476e9f5b
   replaceLocations:
     envTargets:
       - deploymentName: openshift-pipelines-operator
         containerName: openshift-pipelines-operator-lifecycle
         envKeys:
           - IMAGE_SHARED_RESOURCE_SHARED_RESOURCE_CSI_DRIVER
-- image: registry.redhat.io/openshift-builds/openshift-builds-shared-resource-webhook-rhel10@sha256:e7e3f8c4c78fe7fb6a86b290d18bf7eff063dd6c1741451be4996929f62d3b5a
+- image: registry.redhat.io/openshift-builds/openshift-builds-shared-resource-webhook-rhel9@sha256:e6a6f15dd30b62a2cdd244f4a7aed6467c40880431bd99da622bae13ed510e55
   replaceLocations:
     envTargets:
       - deploymentName: openshift-pipelines-operator
         containerName: openshift-pipelines-operator-lifecycle
         envKeys:
           - IMAGE_SHARED_RESOURCE_SHARED_RESOURCE_CSI_DRIVER_WEBHOOK
-# Replaces the node-driver-registrar sidecar of the CSI driver DaemonSet, so that it
-# runs the registrar shipped with the same OpenShift Builds release.
-- image: registry.redhat.io/openshift4/ose-csi-node-driver-registrar-rhel9@sha256:8b33e17384b8ee01672c976b2894111b264758259473828a5535f8e267b8cdca
+
+# The CSI node-driver-registrar, taken from Red Hat catalog.
+- image: registry.redhat.io/openshift4/ose-csi-node-driver-registrar-rhel9@sha256:0202261cbf19ccba0c4e245837f4ba94f2e6681dd72868a82606c1ecf5fb25c1
   replaceLocations:
     envTargets:
       - deploymentName: openshift-pipelines-operator
@@ -402,9 +402,9 @@ image-substitutions:
 # but pulled directly by tasks here
 defaultRelatedImages:
   # Shipwright build strategies (kodata/shipwright-build/*/strategies.yaml)
-  - image: registry.redhat.io/ubi10/buildah@sha256:48c76ef9635739ad0c33645c2885ab6aa3036dca5883f475b820ac456d6817b6
+  - image: registry.redhat.io/ubi9/buildah@sha256:145738f702164cf0c0eeab58fc12b34782ac43c3ec9a025dcce08e74f147eda3
     name: SHIPWRIGHT_BUILD_STRATEGY_BUILDAH
-  - image: registry.access.redhat.com/ubi10@sha256:ccb838d655199bff6a77fc4296a2b2a44e00163dabd0ba8b0d9030f281ec935f
-    name: SHIPWRIGHT_BUILD_STRATEGY_UBI10
+  - image: registry.redhat.io/ubi9@sha256:7e9e550cff08de263c70e4808b5d93d3cc9efd371e23e5ef2700919896696609
+    name: SHIPWRIGHT_BUILD_STRATEGY_UBI9
 #  - image: "" ##<imagename>:<tag> or <imagename>@<sha>
 #    name: "" # ENV key name value
