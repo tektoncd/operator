@@ -240,6 +240,22 @@ func (r *Reconciler) ReconcileKind(ctx context.Context, tr *v1alpha1.TektonResul
 	tr.Status.MarkPreReconcilerComplete()
 	logger.Info("PreReconciliation completed successfully")
 
+	// Apply NetworkPolicies before creating or waiting on the Results installer
+	// set. That set becomes Ready only after its Jobs complete, so reconciling
+	// policies afterward deadlocks an upgrade that both tightens Postgres
+	// ingress and adds tekton-results-db-migrate
+	logger.Info("Reconciling Results NetworkPolicies before the Results installer set")
+	if err := r.reconcileNetworkPolicies(ctx, tr); err != nil {
+		if err == v1alpha1.REQUEUE_EVENT_AFTER {
+			logger.Info("NetworkPolicy reconciliation requested requeue")
+			return err
+		}
+		msg := fmt.Sprintf("NetworkPolicy reconciliation failed: %s", err.Error())
+		logger.Errorw("NetworkPolicy reconciliation failed", "error", err)
+		tr.Status.MarkInstallerSetNotReady(msg)
+		return nil
+	}
+
 	// Check if an tektoninstallerset already exists, if not then create
 	labelSelector, err := common.LabelSelector(ls)
 	if err != nil {
@@ -415,13 +431,6 @@ func (r *Reconciler) ReconcileKind(ctx context.Context, tr *v1alpha1.TektonResul
 	// MarkInstallerSetReady
 	tr.Status.MarkInstallerSetReady()
 	logger.Infow("Installer set is ready", "name", installedTIS.Name)
-
-	if err := r.reconcileNetworkPolicies(ctx, tr); err != nil {
-		msg := fmt.Sprintf("NetworkPolicy reconciliation failed: %s", err.Error())
-		logger.Errorw("NetworkPolicy reconciliation failed", "error", err)
-		tr.Status.MarkInstallerSetNotReady(msg)
-		return nil
-	}
 
 	if err := r.extension.PostReconcile(ctx, tr); err != nil {
 		if err == v1alpha1.REQUEUE_EVENT_AFTER {
