@@ -180,6 +180,13 @@ spec:
 The migrate Job ships with that label. It has no ingress rules and no API-server
 egress.
 
+The Results reconciler applies these policies before it creates or waits for the
+Results installer set. That set becomes Ready only after its Jobs complete, so
+applying the policies afterward would leave an upgrade stuck: the previous
+`results-postgres` policy still denies `tekton-results-db-migrate`, and the new
+policy is never written. This holds when one release ships the policy change and
+the Job together, and when a user skips a release that contained only the policy.
+
 API, retention, and db-migrate DB egress is **port-only** (no pod/CIDR peer). NetworkPolicy cannot
 match on hostname or JDBC URL, so restricting `To` to in-cluster postgres pods would
 break external databases. Configure `db_host` / `db_port` as usual; when `db_port`
