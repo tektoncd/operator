@@ -335,3 +335,107 @@ func TestReconciler_admissionAllowed_SCCEscalationPrevention(t *testing.T) {
 		})
 	}
 }
+
+// TestReconciler_admissionAllowed_NilSCCBlocksEscalation verifies that a nil
+// TektonConfig SCC block no longer bypasses admission: missing SCC is treated
+// as "only the default pipelines-scc is permitted".
+func TestReconciler_admissionAllowed_NilSCCBlocksEscalation(t *testing.T) {
+	tests := []struct {
+		name           string
+		sccAnnotation  string
+		nilOpenShift   bool
+		wantAllowed    bool
+		wantStatusNil  bool
+		wantErrMessage string
+	}{
+		{
+			name:           "nil SCC blocks privileged escalation",
+			sccAnnotation:  "privileged",
+			wantAllowed:    false,
+			wantStatusNil:  false,
+			wantErrMessage: "namespace test-namespace requested SCC privileged, but SCC policy is not configured. Only the default SCC pipelines-scc is permitted",
+		},
+		{
+			name:           "nil SCC blocks anyuid escalation",
+			sccAnnotation:  "anyuid",
+			wantAllowed:    false,
+			wantStatusNil:  false,
+			wantErrMessage: "namespace test-namespace requested SCC anyuid, but SCC policy is not configured. Only the default SCC pipelines-scc is permitted",
+		},
+		{
+			name:          "nil SCC allows default pipelines-scc",
+			sccAnnotation: "pipelines-scc",
+			wantAllowed:   true,
+			wantStatusNil: true,
+		},
+		{
+			name:           "nil OpenShift blocks privileged escalation",
+			sccAnnotation:  "privileged",
+			nilOpenShift:   true,
+			wantAllowed:    false,
+			wantStatusNil:  false,
+			wantErrMessage: "namespace test-namespace requested SCC privileged, but SCC policy is not configured. Only the default SCC pipelines-scc is permitted",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := logging.WithLogger(context.Background(), logtesting.TestLogger(t))
+
+			namespace := &corev1.Namespace{
+				ObjectMeta: metav1.ObjectMeta{
+					Name: "test-namespace",
+					Annotations: map[string]string{
+						"operator.tekton.dev/scc": tt.sccAnnotation,
+					},
+				},
+			}
+
+			tektonConfig := &v1alpha1.TektonConfig{
+				ObjectMeta: metav1.ObjectMeta{Name: "config"},
+				Spec:       v1alpha1.TektonConfigSpec{},
+			}
+			if !tt.nilOpenShift {
+				tektonConfig.Spec.Platforms.OpenShift = &v1alpha1.OpenShift{
+					// SCC intentionally nil
+				}
+			}
+
+			operatorClient := operatorfake.NewSimpleClientset(tektonConfig)
+			operatorInformerFactory := operatorinformers.NewSharedInformerFactory(operatorClient, 0)
+			tektonConfigInformer := operatorInformerFactory.Operator().V1alpha1().TektonConfigs()
+			assert.NilError(t, tektonConfigInformer.Informer().GetStore().Add(tektonConfig))
+
+			securityClient := fakesecurity.NewClientset()
+			for _, name := range []string{"pipelines-scc", "privileged", "anyuid"} {
+				_, err := securityClient.SecurityV1().SecurityContextConstraints().Create(ctx,
+					&securityv1.SecurityContextConstraints{ObjectMeta: metav1.ObjectMeta{Name: name}},
+					metav1.CreateOptions{})
+				assert.NilError(t, err)
+			}
+
+			r := &reconciler{
+				tektonConfigLister: tektonConfigInformer.Lister(),
+				securityClient:     securityClient,
+			}
+
+			namespaceBytes, err := json.Marshal(namespace)
+			assert.NilError(t, err)
+
+			allowed, status, err := r.admissionAllowed(ctx, &admissionv1.AdmissionRequest{
+				Kind: metav1.GroupVersionKind{Group: "", Version: "v1", Kind: "Namespace"},
+				Object: runtime.RawExtension{
+					Raw: namespaceBytes,
+				},
+				Operation: admissionv1.Create,
+			})
+
+			assert.NilError(t, err)
+			assert.Equal(t, tt.wantAllowed, allowed)
+			assert.Equal(t, tt.wantStatusNil, status == nil)
+			if !tt.wantStatusNil && status != nil {
+				assert.Equal(t, tt.wantErrMessage, status.Message)
+			}
+		})
+	}
+}

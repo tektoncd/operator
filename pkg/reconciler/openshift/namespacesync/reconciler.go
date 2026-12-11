@@ -310,29 +310,32 @@ func (r *Reconciler) ensureSCCRoleBinding(ctx context.Context, ns *corev1.Namesp
 		}
 
 		// Enforce the maxAllowed SCC policy.
-		// Security: treat empty maxAllowed as "only default SCC allowed" to
-		// prevent privilege escalation via namespace annotations.  An empty
-		// maxAllowed previously allowed ANY SCC to be requested.
-		if tc.Spec.Platforms.OpenShift.SCC != nil {
-			defaultSCC := tc.Spec.Platforms.OpenShift.SCC.Default
-			maxAllowed := tc.Spec.Platforms.OpenShift.SCC.MaxAllowed
-			effectiveMaxAllowed := maxAllowed
-			if effectiveMaxAllowed == "" {
-				effectiveMaxAllowed = defaultSCC
+		// Security: a nil SCC block previously skipped this check and still
+		// minted the requested SCC Role. Treat missing/empty policy as the
+		// product default ceiling (pipelines-scc) so tenants cannot escalate
+		// via namespace annotations.
+		defaultSCC := v1alpha1.PipelinesSCC
+		maxAllowed := ""
+		if tc.Spec.Platforms.OpenShift != nil && tc.Spec.Platforms.OpenShift.SCC != nil {
+			if tc.Spec.Platforms.OpenShift.SCC.Default != "" {
+				defaultSCC = tc.Spec.Platforms.OpenShift.SCC.Default
 			}
-			if effectiveMaxAllowed != "" {
-				list, err := pkgcommon.GetSCCRestrictiveList(ctx, r.securityClientSet)
-				if err != nil {
-					return err
-				}
-				ok, err := pkgcommon.SCCAMoreRestrictiveThanB(list, nsSCC, effectiveMaxAllowed)
-				if err != nil {
-					return err
-				}
-				if !ok {
-					return fmt.Errorf("namespace %s requested SCC %s which is less restrictive than the effective maxAllowed SCC %s", ns.Name, nsSCC, effectiveMaxAllowed)
-				}
-			}
+			maxAllowed = tc.Spec.Platforms.OpenShift.SCC.MaxAllowed
+		}
+		effectiveMaxAllowed := maxAllowed
+		if effectiveMaxAllowed == "" {
+			effectiveMaxAllowed = defaultSCC
+		}
+		list, err := pkgcommon.GetSCCRestrictiveList(ctx, r.securityClientSet)
+		if err != nil {
+			return err
+		}
+		ok, err := pkgcommon.SCCAMoreRestrictiveThanB(list, nsSCC, effectiveMaxAllowed)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("namespace %s requested SCC %s which is less restrictive than the effective maxAllowed SCC %s", ns.Name, nsSCC, effectiveMaxAllowed)
 		}
 
 		// Ensure the namespace-scoped Role for this SCC.

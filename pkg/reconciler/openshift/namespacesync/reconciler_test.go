@@ -1322,3 +1322,102 @@ func TestSCCAnnotation_EmptyMaxAllowedBlocksEscalation(t *testing.T) {
 		})
 	}
 }
+
+// TestSCCAnnotation_NilSCCBlocksEscalation verifies that a nil TektonConfig SCC
+// block no longer skips maxAllowed enforcement: missing SCC is treated as
+// ceiling = pipelines-scc.
+func TestSCCAnnotation_NilSCCBlocksEscalation(t *testing.T) {
+	t.Setenv("PLATFORM", "openshift")
+	sccs := []securityv1.SecurityContextConstraints{
+		{ObjectMeta: metav1.ObjectMeta{Name: "restricted"}},
+		{ObjectMeta: metav1.ObjectMeta{Name: "pipelines-scc"}, RunAsUser: securityv1.RunAsUserStrategyOptions{Type: securityv1.RunAsUserStrategyMustRunAsNonRoot}},
+		{ObjectMeta: metav1.ObjectMeta{Name: "anyuid"}, RunAsUser: securityv1.RunAsUserStrategyOptions{Type: securityv1.RunAsUserStrategyRunAsAny}},
+		{ObjectMeta: metav1.ObjectMeta{Name: "privileged"}, AllowPrivilegedContainer: true},
+	}
+
+	tests := []struct {
+		name            string
+		annotationSCC   string
+		wantErr         bool
+		wantErrContains string
+	}{
+		{
+			name:            "nil SCC blocks privileged escalation",
+			annotationSCC:   "privileged",
+			wantErr:         true,
+			wantErrContains: "less restrictive than the effective maxAllowed SCC",
+		},
+		{
+			name:            "nil SCC blocks anyuid escalation",
+			annotationSCC:   "anyuid",
+			wantErr:         true,
+			wantErrContains: "less restrictive than the effective maxAllowed SCC",
+		},
+		{
+			name:          "nil SCC allows default pipelines-scc",
+			annotationSCC: "pipelines-scc",
+			wantErr:       false,
+		},
+		{
+			name:          "nil SCC allows a more restrictive SCC",
+			annotationSCC: "restricted",
+			wantErr:       false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ns := corev1.Namespace{
+				ObjectMeta: metav1.ObjectMeta{
+					Name: "test-ns",
+					Annotations: map[string]string{
+						"operator.tekton.dev/scc": tt.annotationSCC,
+					},
+				},
+			}
+
+			tc := &v1alpha1.TektonConfig{
+				ObjectMeta: metav1.ObjectMeta{Name: v1alpha1.ConfigResourceName},
+				Spec: v1alpha1.TektonConfigSpec{
+					Platforms: v1alpha1.Platforms{
+						OpenShift: &v1alpha1.OpenShift{
+							// SCC intentionally nil
+							NamespaceSync: &v1alpha1.NamespaceSyncConfig{
+								CreatePipelineSA:      boolPtr(false),
+								CreateCABundles:       boolPtr(false),
+								CreateEditRoleBinding: boolPtr(false),
+								CreateSCCRoleBinding:  boolPtr(true),
+							},
+						},
+					},
+				},
+			}
+
+			secClient := fakesecurity.NewSimpleClientset()
+			for i := range sccs {
+				_, err := secClient.SecurityV1().SecurityContextConstraints().Create(
+					context.Background(), &sccs[i], metav1.CreateOptions{})
+				assert.NilError(t, err)
+			}
+
+			r, kubeClient := newTestReconciler(t, tc, []corev1.Namespace{ns})
+			r.securityClientSet = secClient
+
+			_, err := kubeClient.CoreV1().ServiceAccounts("test-ns").Create(
+				context.Background(),
+				&corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: pipelineSA, Namespace: "test-ns"}},
+				metav1.CreateOptions{},
+			)
+			assert.NilError(t, err)
+
+			err = r.Reconcile(context.Background(), "test-ns")
+			if tt.wantErr {
+				assert.ErrorContains(t, err, tt.wantErrContains)
+				_, getErr := kubeClient.RbacV1().Roles("test-ns").Get(context.Background(), pipelinesSCCRole, metav1.GetOptions{})
+				assert.Assert(t, errors.IsNotFound(getErr), "privileged SCC Role must not be minted on nil-SCC bypass")
+			} else {
+				assert.NilError(t, err)
+			}
+		})
+	}
+}
