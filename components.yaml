@@ -1,6 +1,6 @@
 chains:
   github: tektoncd/chains
-  version: v0.29.10
+  version: v0.29.11
 dashboard:
   github: tektoncd/dashboard
   version: v0.71.0
@@ -30,4 +30,4 @@ syncer-service:
   version: v0.1.1
 triggers:
   github: tektoncd/triggers
-  version: v0.37.3
+  version: v0.37.4
