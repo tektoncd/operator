@@ -18,7 +18,7 @@ pipeline:
   version: v1.19.0
 pipelines-as-code:
   github: tektoncd/pipelines-as-code
-  version: v0.54.1
+  version: v0.55.0
 pipelines-multikueue-plugin:
   github: openshift-pipelines/pipelines-multikueue-plugin
   version: v0.1.2
@@ -39,4 +39,4 @@ syncer-service:
   version: v0.1.1
 triggers:
   github: tektoncd/triggers
-  version: v0.38.0
+  version: v0.38.1
