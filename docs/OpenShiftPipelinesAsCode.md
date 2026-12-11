@@ -6,7 +6,7 @@ weight: 11
 -->
 # OpenShiftPipelinesAsCode
 
-OpenShiftPipelinesAsCode custom resource allows the user to install and manage [OpenShift PipelinesAsCode](PipelinesAsCode).
+OpenShiftPipelinesAsCode custom resource allows the user to install and manage [OpenShift Pipelines as Code](https://pipelinesascode.com).
 
 It is recommended that you install OpenShiftPipelinesAsCode through [TektonConfig](./TektonConfig.md).
 
