@@ -855,3 +855,80 @@ func TestHandleSCCInNamespace_SecurityEscalationPrevention(t *testing.T) {
 		})
 	}
 }
+
+// TestHandleSCCInNamespace_NilSCCBlocksEscalation verifies that a nil TektonConfig
+// SCC block is treated as ceiling = pipelines-scc.
+func TestHandleSCCInNamespace_NilSCCBlocksEscalation(t *testing.T) {
+	ctx := context.Background()
+
+	tests := []struct {
+		name           string
+		annotationSCC  string
+		wantErr        bool
+		wantErrMessage string
+	}{
+		{
+			name:           "nil SCC blocks privileged escalation",
+			annotationSCC:  "privileged",
+			wantErr:        true,
+			wantErrMessage: "namespace: test-namespace has requested SCC: privileged, but it is less restrictive than the effective 'maxAllowed' SCC: pipelines-scc",
+		},
+		{
+			name:          "nil SCC allows default pipelines-scc",
+			annotationSCC: "pipelines-scc",
+			wantErr:       false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			kubeClient := kubefake.NewSimpleClientset()
+			securityClient := fakesecurity.NewSimpleClientset()
+
+			sccs := []securityv1.SecurityContextConstraints{
+				{ObjectMeta: metav1.ObjectMeta{Name: "pipelines-scc"}, Priority: &[]int32{5}[0]},
+				{ObjectMeta: metav1.ObjectMeta{Name: "privileged"}, Priority: &[]int32{100}[0]},
+			}
+			for _, scc := range sccs {
+				_, err := securityClient.SecurityV1().SecurityContextConstraints().Create(ctx, &scc, metav1.CreateOptions{})
+				assert.NilError(t, err)
+			}
+
+			ns := &corev1.Namespace{
+				ObjectMeta: metav1.ObjectMeta{
+					Name: "test-namespace",
+					Annotations: map[string]string{
+						openshift.NamespaceSCCAnnotation: tt.annotationSCC,
+					},
+				},
+			}
+			_, err := kubeClient.CoreV1().Namespaces().Create(ctx, ns, metav1.CreateOptions{})
+			assert.NilError(t, err)
+
+			tektonConfig := &v1alpha1.TektonConfig{
+				ObjectMeta: metav1.ObjectMeta{Name: "config"},
+				Spec: v1alpha1.TektonConfigSpec{
+					Platforms: v1alpha1.Platforms{
+						OpenShift: v1alpha1.OpenShift{
+							// SCC intentionally nil
+						},
+					},
+				},
+			}
+
+			r := &rbac{
+				kubeClientSet:     kubeClient,
+				securityClientSet: securityClient,
+				tektonConfig:      tektonConfig,
+			}
+
+			err = r.handleSCCInNamespace(ctx, ns)
+			if tt.wantErr {
+				assert.Assert(t, err != nil, "expected error but got nil")
+				assert.Equal(t, tt.wantErrMessage, err.Error())
+			} else {
+				assert.NilError(t, err)
+			}
+		})
+	}
+}
