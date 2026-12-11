@@ -25,6 +25,7 @@ import (
 
 	"github.com/markbates/inflect"
 	security "github.com/openshift/client-go/security/clientset/versioned"
+	operatorv1alpha1 "github.com/tektoncd/operator/pkg/apis/operator/v1alpha1"
 	"github.com/tektoncd/operator/pkg/client/listers/operator/v1alpha1"
 	"github.com/tektoncd/operator/pkg/common"
 	"github.com/tektoncd/operator/pkg/reconciler/openshift"
@@ -196,18 +197,28 @@ func (ac *reconciler) admissionAllowed(ctx context.Context, req *admissionv1.Adm
 		return false, nil, err
 	}
 
-	// Check if the SCC requested in namespace is in line with the maxAllowed SCC in TektonConfig
-	if tc.Spec.Platforms.OpenShift == nil || tc.Spec.Platforms.OpenShift.SCC == nil {
-		return true, nil, nil
+	// Resolve SCC policy from TektonConfig. A nil OpenShift/SCC block previously
+	// bypassed validation entirely (allow-any); treat missing config as the
+	// product default ceiling instead.
+	defaultSCC := operatorv1alpha1.PipelinesSCC
+	maxAllowedSCC := ""
+	if tc.Spec.Platforms.OpenShift != nil && tc.Spec.Platforms.OpenShift.SCC != nil {
+		if tc.Spec.Platforms.OpenShift.SCC.Default != "" {
+			defaultSCC = tc.Spec.Platforms.OpenShift.SCC.Default
+		}
+		maxAllowedSCC = tc.Spec.Platforms.OpenShift.SCC.MaxAllowed
 	}
-	maxAllowedSCC := tc.Spec.Platforms.OpenShift.SCC.MaxAllowed
-	defaultSCC := tc.Spec.Platforms.OpenShift.SCC.Default
 
-	// Security: Treat empty maxAllowed as "only default SCC allowed" to prevent privilege
-	// escalation. Empty maxAllowed previously allowed ANY SCC.
+	// Security: Treat empty maxAllowed (including a nil SCC block) as "only
+	// default SCC allowed" to prevent privilege escalation via namespace
+	// annotations. Empty/nil maxAllowed previously allowed ANY SCC.
 	if maxAllowedSCC == "" {
 		if nsSCC != defaultSCC {
-			prioErr := fmt.Sprintf("namespace %s requested SCC %s, but maxAllowed is not configured. Only the default SCC %s is permitted", namespaceObject.Name, nsSCC, defaultSCC)
+			reason := "maxAllowed is not configured"
+			if tc.Spec.Platforms.OpenShift == nil || tc.Spec.Platforms.OpenShift.SCC == nil {
+				reason = "SCC policy is not configured"
+			}
+			prioErr := fmt.Sprintf("namespace %s requested SCC %s, but %s. Only the default SCC %s is permitted", namespaceObject.Name, nsSCC, reason, defaultSCC)
 			logger.Warnf("Namespace %s validation failed: %s", namespaceObject.Name, prioErr)
 			return false, &metav1.Status{
 				Status:  "Failure",
