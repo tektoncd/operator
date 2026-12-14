@@ -223,11 +223,7 @@ func (r *rbac) ensurePreRequisites(ctx context.Context) error {
 	r.ownerRef = configOwnerRef(*rbacISet)
 
 	// make sure default SCC is in place
-	defaultSCC := r.tektonConfig.Spec.Platforms.OpenShift.SCC.Default
-	if defaultSCC == "" {
-		// Should not really happen due to defaulting, but okay...
-		return fmt.Errorf("tektonConfig.Spec.Platforms.OpenShift.SCC.Default cannot be empty")
-	}
+	defaultSCC, maxAllowedSCC := r.sccPolicy()
 	logger.Debugf("default SCC set to: %s", defaultSCC)
 	if err := common.VerifySCCExists(ctx, defaultSCC, r.securityClientSet); err != nil {
 		return fmt.Errorf("failed to verify scc %s exists, %w", defaultSCC, err)
@@ -239,7 +235,6 @@ func (r *rbac) ensurePreRequisites(ctx context.Context) error {
 	}
 
 	// validate maxAllowed SCC
-	maxAllowedSCC := r.tektonConfig.Spec.Platforms.OpenShift.SCC.MaxAllowed
 	if maxAllowedSCC != "" {
 		if err := common.VerifySCCExists(ctx, maxAllowedSCC, r.securityClientSet); err != nil {
 			return fmt.Errorf("failed to verify scc %s exists, %w", maxAllowedSCC, err)
@@ -448,12 +443,9 @@ func (r *rbac) handleSCCInNamespace(ctx context.Context, ns *corev1.Namespace) e
 	}
 
 	// Make sure SCC requested in the namespace has a lower or equal priority
-	// than the SCC mentioned in maxAllowed
-	maxAllowedSCC := r.tektonConfig.Spec.Platforms.OpenShift.SCC.MaxAllowed
-	defaultSCC := r.tektonConfig.Spec.Platforms.OpenShift.SCC.Default
-
-	// Security: Treat empty maxAllowed as "only default SCC allowed" to prevent privilege
-	// escalation. Empty maxAllowed previously allowed ANY SCC.
+	// than the SCC mentioned in maxAllowed. A nil SCC block previously
+	// panicked here; treat missing/empty policy as the product default ceiling.
+	defaultSCC, maxAllowedSCC := r.sccPolicy()
 	effectiveMaxAllowed := maxAllowedSCC
 	if effectiveMaxAllowed == "" {
 		effectiveMaxAllowed = defaultSCC
@@ -894,6 +886,7 @@ func (r *rbac) ensurePipelinesSCClusterRole(ctx context.Context) error {
 
 	logger.Debug("finding cluster role:", pipelinesSCCClusterRole)
 
+	defaultSCC, _ := r.sccPolicy()
 	clusterRole := &rbacv1.ClusterRole{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:            pipelinesSCCClusterRole,
@@ -905,7 +898,7 @@ func (r *rbac) ensurePipelinesSCClusterRole(ctx context.Context) error {
 					"security.openshift.io",
 				},
 				ResourceNames: []string{
-					r.tektonConfig.Spec.Platforms.OpenShift.SCC.Default,
+					defaultSCC,
 				},
 				Resources: []string{
 					"securitycontextconstraints",
@@ -1544,4 +1537,17 @@ func (r *rbac) patchNamespaceTrustedConfigLabel(ctx context.Context, ns corev1.N
 
 	logger.Infof("namespace '%s' successfully reconciled with label %q=%q", ns.Name, namespaceTrustedConfigLabel, r.version)
 	return nil
+}
+
+// sccPolicy resolves the effective default and maxAllowed SCC from TektonConfig.
+// A nil SCC block falls back to the product default ceiling (pipelines-scc).
+func (r *rbac) sccPolicy() (defaultSCC, maxAllowed string) {
+	defaultSCC = v1alpha1.PipelinesSCC
+	if r.tektonConfig.Spec.Platforms.OpenShift.SCC != nil {
+		if r.tektonConfig.Spec.Platforms.OpenShift.SCC.Default != "" {
+			defaultSCC = r.tektonConfig.Spec.Platforms.OpenShift.SCC.Default
+		}
+		maxAllowed = r.tektonConfig.Spec.Platforms.OpenShift.SCC.MaxAllowed
+	}
+	return defaultSCC, maxAllowed
 }
