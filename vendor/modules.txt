@@ -1604,8 +1604,8 @@ github.com/tektoncd/plumbing/scripts
 ## explicit; go 1.26.10
 github.com/tektoncd/pruner/pkg/config
 github.com/tektoncd/pruner/pkg/metrics
-# github.com/tektoncd/triggers v0.37.3
-## explicit; go 1.26.10
+# github.com/tektoncd/triggers v0.37.5
+## explicit; go 1.26.12
 github.com/tektoncd/triggers/pkg/apis/config
 github.com/tektoncd/triggers/pkg/apis/triggers
 github.com/tektoncd/triggers/pkg/apis/triggers/contexts
@@ -1875,7 +1875,7 @@ golang.org/x/mod/module
 golang.org/x/mod/semver
 golang.org/x/mod/sumdb/dirhash
 golang.org/x/mod/sumdb/note
-# golang.org/x/net v0.64.0
+# golang.org/x/net v0.65.0
 ## explicit; go 1.26.0
 golang.org/x/net/http/httpguts
 golang.org/x/net/http2
