@@ -384,7 +384,7 @@ spec:
     - Tekton Chains: v0.29.12
     - Tekton Results (tech-preview): v0.20.0
     - Manual Approval Gate (tech-preview): v0.9.3
-    - Tekton Pruner: v0.4.4
+    - Tekton Pruner: v0.4.5
     - Tekton Scheduler (tech-preview): v0.4.3
     - Multicluster Proxy AAE (tech-preview): v0.1.1
 
