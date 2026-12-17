@@ -21,8 +21,6 @@ spec:
   await-sidecar-readiness: true
   coschedule: workspaces
   disable-creds-init: false
-  disable-home-env-overwrite: true
-  disable-working-directory-overwrite: true
   disable-inline-spec: "taskrun,pipelinerun,pipeline"
   enable-api-fields: beta
   enable-bundles-resolver: true

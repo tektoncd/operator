@@ -63,7 +63,7 @@ spec:
   logging_pvc_name: tekton-logs
   secret_name: # optional
   gcs_creds_secret_name: <value>
-  gcc_creds_secret_key: <value>
+  gcs_creds_secret_key: <value>
   gcs_bucket_name: <value>
   is_external_db: false
   loki_stack_name: #optional
@@ -193,7 +193,7 @@ metadata:
   name: result
 spec:
   gcs_creds_secret_name: <value>
-  gcc_creds_secret_key: <value>
+  gcs_creds_secret_key: <value>
   gcs_bucket_name: <value>
 ```
 
@@ -209,7 +209,7 @@ In the above example, our properties are:
 
 ```
 gcs_creds_secret_name: gcs-credentials
-gcc_creds_secret_key: creds.json
+gcs_creds_secret_key: creds.json
 gcs_bucket_name: foo-bar
 ```
 

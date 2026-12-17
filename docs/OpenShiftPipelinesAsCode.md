@@ -26,7 +26,6 @@ It is recommended that you install OpenShiftPipelinesAsCode through [TektonConfi
           configMapName:
           secretName:
           settings:
-      enable: true
       settings:
         application-name: Pipelines as Code CI
         auto-configure-new-github-repo: "false"
@@ -100,7 +99,6 @@ kind: OpenShiftPipelinesAsCode
 metadata:
   name: pipelines-as-code
 spec:
-  enable: true
   settings:
     catalog-1-id: "custom"
     catalog-1-name: "tekton"
@@ -118,7 +116,6 @@ kind: OpenShiftPipelinesAsCode
 metadata:
   name: pipelines-as-code
 spec:
-  enable: true
   settings:
     catalog-1-id: "custom"
     catalog-1-name: "tekton"
