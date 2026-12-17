@@ -1177,8 +1177,8 @@ github.com/tektoncd/pipeline v1.19.0 h1:Ub+Hcf9at88+CZ8HPv6dMDnHEa4hMqSv7Z68ZJB0
 github.com/tektoncd/pipeline v1.19.0/go.mod h1:k5qBPdKuxAAP0XjdXrVENPvVLLCAkRfS2s+2ubJD4Pc=
 github.com/tektoncd/plumbing v0.0.0-20261124100939-0f4855f03705 h1:wTYbJxH4pmRFX890/BjhUPEAfHFVPHmNpKZ/9mhT1T4=
 github.com/tektoncd/plumbing v0.0.0-20261124100939-0f4855f03705/go.mod h1:ZEuDh7FdtQcRyO/aIITICkVdyHvmNRuvrJ/zQTbran4=
-github.com/tektoncd/pruner v0.4.4 h1:KC8enQbnAz6/E/Z6fnpJCnkCXXGTjnyCldrWuAb3d9Q=
-github.com/tektoncd/pruner v0.4.4/go.mod h1:LGoDotkiiYit3B1lH+Xu/ihBHYJQ1zg5qrcNa+MVLv8=
+github.com/tektoncd/pruner v0.4.5 h1:b/ixERsYRCVpkRtwDp04r9Vp1jVzXHisWOwsRUsBG5k=
+github.com/tektoncd/pruner v0.4.5/go.mod h1:6WBdQOmYrLlaBULpZ+mEI8qkoTu7sIldf2SxSfTs408=
 github.com/tektoncd/triggers v0.38.1 h1:EkQLLTwsuX5KTQwgK1PpbNpJXBZCuYAx999QFeTTw70=
 github.com/tektoncd/triggers v0.38.1/go.mod h1:XW77yKstvnEuq7J5xNPdrkQki0/pPZBRlb0UZWWWa0Q=
 github.com/tetratelabs/wazero v1.12.0 h1:DuWcpNu/FzgEXgGBDp8J1Spc+CWOvvtvVyjKlaZopYU=
