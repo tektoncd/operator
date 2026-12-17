@@ -56,8 +56,6 @@ spec:
     await-sidecar-readiness: true
     coschedule: workspaces
     disable-creds-init: false
-    disable-home-env-overwrite: true
-    disable-working-directory-overwrite: true
     disable-inline-spec: "pipeline,pipelinerun,taskrun"
     enable-api-fields: beta
     enable-bundles-resolver: true
@@ -126,7 +124,7 @@ spec:
       replicas: 1
   trigger:
     disabled: false
-platforms:
+  platforms:
     openshift:   # or `kubernetes:` on Kubernetes clusters
       pipelinesAsCode:
         additionalPACControllers:
@@ -241,8 +239,6 @@ Example:
 ```yaml
 pipeline:
   disable-creds-init: false
-  disable-home-env-overwrite: true
-  disable-working-directory-overwrite: true
   enable-api-fields: stable
   enable-custom-tasks: false
   metrics.pipelinerun.duration-type: histogram
@@ -374,7 +370,7 @@ result:
   logging_pvc_name: tekton-logs
   secret_name: # optional
   gcs_creds_secret_name: <value>
-  gcc_creds_secret_key: <value>
+  gcs_creds_secret_key: <value>
   gcs_bucket_name: <value>
   loki_stack_name: #optional
   loki_stack_namespace: #optional
