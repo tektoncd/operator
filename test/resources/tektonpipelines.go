@@ -217,6 +217,38 @@ func EnsureTektonPipelineWithTracingExists(
 	return tpCR, err
 }
 
+// EnsureTektonPipelineWithArtifactsExists creates a TektonPipeline with the name
+// names.TektonPipeline and the "enable-artifacts" flag set, if it does not exist.
+func EnsureTektonPipelineWithArtifactsExists(
+	clients pipelinev1alpha1.TektonPipelineInterface,
+	names utils.ResourceNames,
+	enableArtifacts *bool,
+) (*v1alpha1.TektonPipeline, error) {
+	tpCR, err := clients.Get(context.TODO(), names.TektonPipeline, metav1.GetOptions{})
+	if err == nil {
+		return tpCR, err
+	}
+	if apierrs.IsNotFound(err) {
+		tpCR = &v1alpha1.TektonPipeline{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: names.TektonPipeline,
+			},
+			Spec: v1alpha1.TektonPipelineSpec{
+				CommonSpec: v1alpha1.CommonSpec{
+					TargetNamespace: names.TargetNamespace,
+				},
+				Pipeline: v1alpha1.Pipeline{
+					PipelineProperties: v1alpha1.PipelineProperties{
+						EnableArtifacts: enableArtifacts,
+					},
+				},
+			},
+		}
+		return clients.Create(context.TODO(), tpCR, metav1.CreateOptions{})
+	}
+	return tpCR, err
+}
+
 // GetTracingConfigMap fetches the config-tracing ConfigMap from the specified namespace
 func GetTracingConfigMap(clients *utils.Clients, namespace string) (map[string]string, error) {
 	cm, err := clients.KubeClient.CoreV1().ConfigMaps(namespace).Get(context.Background(), "config-tracing", metav1.GetOptions{})

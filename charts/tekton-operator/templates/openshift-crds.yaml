@@ -3794,6 +3794,8 @@ spec:
                     type: string
                   enable-api-fields:
                     type: string
+                  enable-artifacts:
+                    type: boolean
                   enable-bundles-resolver:
                     type: boolean
                   enable-cel-in-whenexpression:
@@ -5282,6 +5284,8 @@ spec:
                 type: string
               enable-api-fields:
                 type: string
+              enable-artifacts:
+                type: boolean
               enable-bundles-resolver:
                 type: boolean
               enable-cel-in-whenexpression:
