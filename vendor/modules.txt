@@ -1619,7 +1619,7 @@ github.com/tektoncd/pipeline/test/parse
 ## explicit; go 1.25.7
 github.com/tektoncd/plumbing
 github.com/tektoncd/plumbing/scripts
-# github.com/tektoncd/pruner v0.4.4
+# github.com/tektoncd/pruner v0.4.5
 ## explicit; go 1.26.10
 github.com/tektoncd/pruner/pkg/config
 github.com/tektoncd/pruner/pkg/metrics
