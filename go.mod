@@ -22,7 +22,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/tektoncd/pipeline v1.19.0
 	github.com/tektoncd/plumbing v0.0.0-20261124100939-0f4855f03705
-	github.com/tektoncd/pruner v0.4.4
+	github.com/tektoncd/pruner v0.4.5
 	github.com/tektoncd/tekton-kueue v0.4.0
 	github.com/tektoncd/triggers v0.38.1
 	go.uber.org/zap v1.28.0
