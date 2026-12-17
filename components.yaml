@@ -15,7 +15,7 @@ pipeline:
   version: v1.15.7
 pipelines-as-code:
   github: tektoncd/pipelines-as-code
-  version: v0.50.4
+  version: v0.50.5
 pruner:
   github: tektoncd/pruner
   version: v0.4.5
