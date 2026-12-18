@@ -1,6 +1,6 @@
 chains:
   github: tektoncd/chains
-  version: v0.29.12
+  version: v0.29.13
 dashboard:
   github: tektoncd/dashboard
   version: v0.71.0
