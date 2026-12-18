@@ -443,7 +443,7 @@ spec:
     - Tekton Pipelines: v1.19.0
     - Tekton Triggers: v0.38.1
     - Pipelines as Code: v0.55.0
-    - Tekton Chains: v0.30.2
+    - Tekton Chains: v0.30.3
     - Tekton Results (tech-preview): v0.21.0
     - Manual Approval Gate (tech-preview): v0.9.3
     - Tekton Pruner: v0.4.5
