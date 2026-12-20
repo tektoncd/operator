@@ -101,6 +101,7 @@ kubectl delete tektoninstallerset <installer-set-name>
 | Results                | postgres                           | `IMAGE_RESULTS_POSTGRES`                           |
 | Results                | watcher                            | `IMAGE_RESULTS_WATCHER`                            |
 | Triggers               | arg:el-image                       | `IMAGE_TRIGGERS_ARG__EL_IMAGE`                     |
+| Triggers               | arg:st-image (ScheduledTemplate)   | `IMAGE_TRIGGERS_ARG__ST_IMAGE`                     |
 | Triggers               | tekton-triggers-controller         | `IMAGE_TRIGGERS_TEKTON_TRIGGERS_CONTROLLER`        |
 | Triggers               | tekton-triggers-core-interceptors  | `IMAGE_TRIGGERS_TEKTON_TRIGGERS_CORE_INTERCEPTORS` |
 | Triggers               | webhook                            | `IMAGE_TRIGGERS_WEBHOOK`                           |
