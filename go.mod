@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/Masterminds/semver v1.5.0
-	github.com/cert-manager/cert-manager v1.21.3
+	github.com/cert-manager/cert-manager v1.21.4
 	github.com/cli/go-gh/v2 v2.17.1
 	github.com/go-logr/zapr v1.3.0
 	github.com/google/go-cmp v0.7.0
