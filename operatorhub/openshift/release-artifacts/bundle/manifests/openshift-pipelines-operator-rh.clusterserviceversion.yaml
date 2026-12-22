@@ -1550,6 +1550,8 @@ spec:
                   value: registry.redhat.io/openshift-pipelines/pipelines-results-api-rhel9@
                 - name: IMAGE_RESULTS_RETENTION_POLICY_AGENT
                   value: registry.redhat.io/openshift-pipelines/pipelines-results-retention-policy-agent-rhel9@
+                - name: IMAGE_RESULTS_DB_MIGRATE
+                  value: registry.redhat.io/openshift-pipelines/pipelines-results-admin-rhel9@
                 - name: IMAGE_ADDONS_MAVEN_GOALS
                   value: registry.redhat.io/ubi9/openjdk-17@sha256:3672d18f899e61f111195aa82f32c002508e8de90a54daf43b8e887ff48ea54a
                 - name: IMAGE_PIPELINES_CONSOLE_PLUGIN
@@ -1824,6 +1826,8 @@ spec:
     name: IMAGE_RESULTS_WATCHER
   - image: registry.redhat.io/openshift-pipelines/pipelines-results-api-rhel9@
     name: IMAGE_RESULTS_API
+  - image: registry.redhat.io/openshift-pipelines/pipelines-results-admin-rhel9@
+    name: IMAGE_RESULTS_DB_MIGRATE
   - image: registry.redhat.io/openshift-pipelines/pipelines-results-retention-policy-agent-rhel9@
     name: IMAGE_RESULTS_RETENTION_POLICY_AGENT
   - image: registry.redhat.io/ubi9/openjdk-17@sha256:3672d18f899e61f111195aa82f32c002508e8de90a54daf43b8e887ff48ea54a

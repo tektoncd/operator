@@ -93,11 +93,14 @@ type Result struct {
 // ResultsAPIProperties defines the fields which are configurable for
 // Results API server config
 type ResultsAPIProperties struct {
-	DBHost                string `json:"db_host,omitempty"`
-	DBPort                *int64 `json:"db_port,omitempty"`
-	DBName                string `json:"db_name,omitempty"`
-	DBSSLMode             string `json:"db_sslmode,omitempty"`
-	DBSSLRootCert         string `json:"db_sslrootcert,omitempty"`
+	DBHost        string `json:"db_host,omitempty"`
+	DBPort        *int64 `json:"db_port,omitempty"`
+	DBName        string `json:"db_name,omitempty"`
+	DBSSLMode     string `json:"db_sslmode,omitempty"`
+	DBSSLRootCert string `json:"db_sslrootcert,omitempty"`
+	// DBEnableAutoMigration is deprecated. A Results release that ships versioned
+	// SQL migrations ignores DB_ENABLE_AUTO_MIGRATION and logs a startup warning.
+	// The operator still writes the value through for releases that migrate at startup.
 	DBEnableAutoMigration *bool  `json:"db_enable_auto_migration,omitempty"`
 	DBSecretName          string `json:"db_secret_name,omitempty"`
 	DBSecretUserKey       string `json:"db_secret_user_key,omitempty"`

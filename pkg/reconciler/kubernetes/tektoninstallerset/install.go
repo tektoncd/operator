@@ -201,6 +201,12 @@ func (i *installer) ensureResources(resources []unstructured.Unstructured, insta
 			// Only force-remove finalizers for CRDs to break deadlock
 			// For other resources, skip and let them delete naturally
 			if res.GetKind() != "CustomResourceDefinition" {
+				// The previous release's Job can still be terminating under this name.
+				// Skip would let this installer set continue to Deployments.
+				if res.GetKind() == "Job" {
+					ressourceLogger.Debug("job is being deleted, waiting for completion")
+					return v1alpha1.RECONCILE_AGAIN_ERR
+				}
 				ressourceLogger.Debug("resource is being deleted by another owner, skipping",
 					"kind", res.GetKind(),
 					"deletionTimestamp", res.GetDeletionTimestamp())
@@ -282,6 +288,11 @@ func (i *installer) ensureResources(resources []unstructured.Unstructured, insta
 			continue
 		}
 
+		if r.GetKind() == "Job" {
+			// The Job pod template is immutable, so Apply returns "field is immutable".
+			// A running migration must be left in place
+			return i.recreateFinishedJob(res)
+		}
 		client := i.mfClient
 		if r.GetKind() == "CustomResourceDefinition" {
 			client = crdUpdateClient{Client: client, logger: ressourceLogger}
@@ -915,6 +926,32 @@ func (i *installer) AllDeploymentsReady() error {
 	return nil
 }
 
+// recreateFinishedJob deletes a succeeded or failed Job so the next reconcile
+// creates the desired one. A Job that is still running is not deleted.
+func (i *installer) recreateFinishedJob(existing *unstructured.Unstructured) error {
+	job := &batchv1.Job{}
+	if err := scheme.Scheme.Convert(existing, job, nil); err != nil {
+		return err
+	}
+	if !isJobFinished(job) {
+		i.logger.Infof("job %s is still running, waiting before recreate", job.Name)
+		return v1alpha1.RECONCILE_AGAIN_ERR
+	}
+	if err := i.mfClient.Delete(existing, mf.DeleteOption(mf.PropagationPolicy(metav1.DeletePropagationBackground))); err != nil {
+		return err
+	}
+	return v1alpha1.RECONCILE_AGAIN_ERR
+}
+
+func isJobFinished(job *batchv1.Job) bool {
+	for _, c := range job.Status.Conditions {
+		if (c.Type == batchv1.JobComplete || c.Type == batchv1.JobFailed) && c.Status == corev1.ConditionTrue {
+			return true
+		}
+	}
+	return false
+}
+
 func (i *installer) IsJobCompleted(ctx context.Context, labels map[string]string, installSetName string) error {
 	for _, u := range i.manifest.Filter(mf.ByKind("Job")).Resources() {
 		resource, err := i.mfClient.Get(&u)
@@ -927,9 +964,18 @@ func (i *installer) IsJobCompleted(ctx context.Context, labels map[string]string
 		}
 
 		logger := logging.FromContext(ctx)
+		if job.GetDeletionTimestamp() != nil {
+			return fmt.Errorf("Job %s is terminating", job.GetName())
+		}
+		if installSetName != "" && !jobOwnedByInstallerSet(job, installSetName) {
+			return fmt.Errorf("Job %s is not owned by installer set %s", job.GetName(), installSetName)
+		}
+		if message, failed := jobFailureMessage(job); failed {
+			return fmt.Errorf("Job %s failed: %s", job.GetName(), message)
+		}
 		if !isJobCompleted(job) {
 			logger.Info("job not ready in installerset, name: %s, created-by: %s, in namespace: %s", installSetName, labels[v1alpha1.CreatedByKey], job.GetNamespace())
-			return fmt.Errorf("Job not successful")
+			return fmt.Errorf("Job %s has not succeeded", job.GetName())
 		}
 	}
 
@@ -1043,6 +1089,24 @@ func isDaemonSetReady(ds *appsv1.DaemonSet) bool {
 	}
 	return status.DesiredNumberScheduled == status.NumberAvailable &&
 		status.UpdatedNumberScheduled == status.DesiredNumberScheduled
+}
+
+func jobOwnedByInstallerSet(job *batchv1.Job, installSetName string) bool {
+	for _, owner := range job.OwnerReferences {
+		if owner.Kind == "TektonInstallerSet" && owner.Name == installSetName {
+			return true
+		}
+	}
+	return false
+}
+
+func jobFailureMessage(job *batchv1.Job) (string, bool) {
+	for _, c := range job.Status.Conditions {
+		if c.Type == batchv1.JobFailed && c.Status == corev1.ConditionTrue {
+			return c.Message, true
+		}
+	}
+	return "", false
 }
 
 func isJobCompleted(d *batchv1.Job) bool {

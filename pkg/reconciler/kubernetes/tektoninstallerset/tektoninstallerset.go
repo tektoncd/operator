@@ -237,6 +237,7 @@ func (r *Reconciler) ReconcileKind(ctx context.Context, installerSet *v1alpha1.T
 	err = installer.IsJobCompleted(ctx, labels, installSetname)
 	if err != nil {
 		logger.Warnw("Jobs not completed", "error", err)
+		installerSet.Status.MarkNotReady(err.Error())
 		return err
 	}
 	logger.Debug("All jobs completed successfully")
