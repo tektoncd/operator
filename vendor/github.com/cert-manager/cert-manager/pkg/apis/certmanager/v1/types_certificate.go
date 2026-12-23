@@ -383,7 +383,8 @@ type CertificatePrivateKey struct {
 
 	// Size is the key bit size of the corresponding private key for this certificate.
 	//
-	// If `algorithm` is set to `RSA`, valid values are `2048`, `4096` or `8192`,
+	// If `algorithm` is set to `RSA`, valid values are between `2048` and `8192`,
+	// for example `2048`, `3072` or `4096`,
 	// and will default to `2048` if not specified.
 	// If `algorithm` is set to `ECDSA`, valid values are `256`, `384` or `521`,
 	// and will default to `256` if not specified.
@@ -861,6 +862,13 @@ type CertificateACMEARIStatus struct {
 	//
 	// +optional
 	LastError string `json:"lastError,omitempty"`
+
+	// CertID is the ARI CertID (RFC 9773) of the certificate this renewal information was
+	// fetched for. This is used to determine if we need to re-fetch the renewal information
+	// as changed cert id means that ARI fetched before is stale.
+	//
+	// +optional
+	CertID string `json:"certID,omitempty"`
 }
 
 type ACMERenewalWindow struct {
