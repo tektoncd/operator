@@ -45,6 +45,7 @@ spec:
             "-logtostderr",
             "-stderrthreshold", "INFO",
             "-el-image", "ghcr.io/tektoncd/triggers/eventlistenersink-7ad1faa98cddbcb0c24990303b220bb8:v0.37.0@sha256:1111",
+            "-st-image", "ghcr.io/tektoncd/triggers/cronrunner:v0.37.0@sha256:3333",
             "-el-port", "8080",
             "-el-security-context=true",
             "-el-events", "disable"

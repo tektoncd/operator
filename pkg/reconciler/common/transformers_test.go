@@ -1890,6 +1890,7 @@ func TestRegistryOverrideOnlyAirgapped(t *testing.T) {
 			"-logtostderr",
 			"-stderrthreshold", "INFO",
 			"-el-image", registry + "/tektoncd/triggers/eventlistenersink-7ad1faa98cddbcb0c24990303b220bb8:v0.37.0@sha256:1111",
+			"-st-image", registry + "/tektoncd/triggers/cronrunner:v0.37.0@sha256:3333",
 			"-el-port", "8080",
 			"-el-security-context=true",
 			"-el-events", "disable",
@@ -1918,6 +1919,39 @@ func TestRegistryOverrideOnlyAirgapped(t *testing.T) {
 				t.Errorf("postgres image: got %q, want %q", img, want)
 			}
 		}
+	}
+}
+
+// The Triggers ScheduledTemplate controller (TEP-0128) receives the cronrunner
+// image through "-st-image"; it must be overridable via IMAGE_TRIGGERS_ARG__ST_IMAGE
+// like "-el-image". The explicit per-image override takes precedence over
+// TEKTON_REGISTRY_OVERRIDE, while args without one get the registry rewritten.
+func TestTriggersScheduledTemplateImageArgOverride(t *testing.T) {
+	const registry = "nexus.example.com:5000"
+	const stImage = "registry.example.com/tektoncd/triggers/cronrunner:v1@sha256:3333"
+	t.Setenv("TEKTON_REGISTRY_OVERRIDE", registry)
+	t.Setenv("IMAGE_TRIGGERS_ARG__ST_IMAGE", stImage)
+	images := ToLowerCaseKeys(ImagesFromEnv(TriggersImagePrefix))
+
+	containers := []corev1.Container{{
+		Name: "tekton-triggers-controller",
+		Args: []string{
+			"-logtostderr",
+			"-el-image", "ghcr.io/tektoncd/triggers/eventlistenersink:v0.37.0@sha256:1111",
+			"-st-image", "ghcr.io/tektoncd/triggers/cronrunner:v0.37.0@sha256:3333",
+			"-el-port", "8080",
+		},
+	}}
+	replaceContainerImages(containers, images)
+
+	want := []string{
+		"-logtostderr",
+		"-el-image", registry + "/tektoncd/triggers/eventlistenersink:v0.37.0@sha256:1111",
+		"-st-image", stImage,
+		"-el-port", "8080",
+	}
+	if diff := cmp.Diff(want, containers[0].Args); diff != "" {
+		t.Errorf("args mismatch (-want +got):\n%s", diff)
 	}
 }
 
