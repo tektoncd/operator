@@ -343,8 +343,9 @@ var (
 		Status: batchv1.JobStatus{
 			Conditions: []batchv1.JobCondition{
 				{
-					Type:   batchv1.JobFailed,
-					Status: corev1.ConditionFalse,
+					Type:    batchv1.JobFailed,
+					Status:  corev1.ConditionTrue,
+					Message: "schema version 1 is dirty",
 				},
 			},
 		},
@@ -514,8 +515,108 @@ func TestJobFailed(t *testing.T) {
 	i := NewInstaller(&manifest, client, k8sClient, logger)
 
 	err = i.IsJobCompleted(context.Background(), nil, "")
-	if err == nil {
-		t.Fatal("Expected Error but got nil ")
+	assert.Error(t, err, "Job failed-abc failed: schema version 1 is dirty")
+}
+
+func TestIsJobCompletedRejectsTerminatingAndForeignJob(t *testing.T) {
+	now := metav1.Now()
+	cases := []struct {
+		name       string
+		job        *batchv1.Job
+		installSet string
+		want       string
+	}{
+		{
+			name: "terminating",
+			job: &batchv1.Job{
+				ObjectMeta: metav1.ObjectMeta{Namespace: "test", Name: "migrate", DeletionTimestamp: &now},
+				Status:     batchv1.JobStatus{Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}},
+			},
+			want: "Job migrate is terminating",
+		},
+		{
+			name: "other owner",
+			job: &batchv1.Job{
+				ObjectMeta: metav1.ObjectMeta{
+					Namespace: "test",
+					Name:      "migrate",
+					OwnerReferences: []metav1.OwnerReference{{
+						APIVersion: "operator.tekton.dev/v1alpha1",
+						Kind:       "TektonInstallerSet",
+						Name:       "old-set",
+					}},
+				},
+				Status: batchv1.JobStatus{Conditions: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}},
+			},
+			installSet: "new-set",
+			want:       "Job migrate is not owned by installer set new-set",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.job.APIVersion = "batch/v1"
+			tc.job.Kind = "Job"
+			client := fake.New(tc.job)
+			manifest, err := mf.ManifestFrom(mf.Slice([]unstructured.Unstructured{
+				namespacedResource("batch/v1", "Job", "test", "migrate"),
+			}), mf.UseClient(client))
+			assert.NilError(t, err)
+			observer, _ := zapobserver.New(zap.InfoLevel)
+			i := NewInstaller(&manifest, client, k8sfake.NewSimpleClientset(), zap.New(observer).Sugar())
+			assert.Error(t, i.IsJobCompleted(context.Background(), nil, tc.installSet), tc.want)
+		})
+	}
+}
+
+func TestEnsureJobResourcesRecreatesFinishedJobOnly(t *testing.T) {
+	cases := []struct {
+		name     string
+		status   []batchv1.JobCondition
+		sameHash bool
+		deleted  bool
+	}{
+		{name: "unchanged", status: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}, sameHash: true},
+		{name: "succeeded", status: []batchv1.JobCondition{{Type: batchv1.JobComplete, Status: corev1.ConditionTrue}}, deleted: true},
+		{name: "failed", status: []batchv1.JobCondition{{Type: batchv1.JobFailed, Status: corev1.ConditionTrue}}, deleted: true},
+		{name: "running"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			desired := namespacedResource("batch/v1", "Job", "test", "migrate")
+			applied := "old"
+			if tc.sameHash {
+				sum, err := hash.Compute(desired.Object)
+				assert.NilError(t, err)
+				applied = sum
+			}
+			live := &batchv1.Job{
+				TypeMeta: metav1.TypeMeta{APIVersion: "batch/v1", Kind: "Job"},
+				ObjectMeta: metav1.ObjectMeta{
+					Namespace:   "test",
+					Name:        "migrate",
+					Annotations: map[string]string{v1alpha1.LastAppliedHashKey: applied},
+				},
+				Status: batchv1.JobStatus{Conditions: tc.status},
+			}
+			client := fake.New(live)
+			manifest, err := mf.ManifestFrom(mf.Slice([]unstructured.Unstructured{desired}), mf.UseClient(client))
+			assert.NilError(t, err)
+			observer, _ := zapobserver.New(zap.InfoLevel)
+			i := NewInstaller(&manifest, client, k8sfake.NewSimpleClientset(), zap.New(observer).Sugar())
+
+			err = i.EnsureJobResources("test-installerset")
+			_, getErr := client.Get(&desired)
+			if tc.sameHash {
+				assert.NilError(t, err)
+			} else {
+				assert.Error(t, err, v1alpha1.RECONCILE_AGAIN_ERR.Error())
+			}
+			if tc.deleted {
+				assert.Assert(t, apierrs.IsNotFound(getErr))
+				return
+			}
+			assert.NilError(t, getErr)
+		})
 	}
 }
 

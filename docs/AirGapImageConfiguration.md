@@ -99,6 +99,7 @@ kubectl delete tektoninstallerset <installer-set-name>
 | Pipeline               | webhook                            | `IMAGE_PIPELINES_WEBHOOK`                          |
 | Results                | api                                | `IMAGE_RESULTS_API`                                |
 | Results                | postgres                           | `IMAGE_RESULTS_POSTGRES`                           |
+| Results                | db-migrate                         | `IMAGE_RESULTS_DB_MIGRATE`                         |
 | Results                | watcher                            | `IMAGE_RESULTS_WATCHER`                            |
 | Triggers               | arg:el-image                       | `IMAGE_TRIGGERS_ARG__EL_IMAGE`                     |
 | Triggers               | tekton-triggers-controller         | `IMAGE_TRIGGERS_TEKTON_TRIGGERS_CONTROLLER`        |

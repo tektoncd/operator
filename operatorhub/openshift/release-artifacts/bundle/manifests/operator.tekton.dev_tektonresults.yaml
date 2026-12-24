@@ -106,6 +106,10 @@ spec:
                     type: array
                 type: object
               db_enable_auto_migration:
+                description: |-
+                  DBEnableAutoMigration is deprecated. A Results release that ships versioned
+                  SQL migrations ignores DB_ENABLE_AUTO_MIGRATION and logs a startup warning.
+                  The operator still writes the value through for releases that migrate at startup.
                 type: boolean
               db_host:
                 type: string

@@ -300,6 +300,13 @@ image-substitutions:
         containerName: openshift-pipelines-operator-lifecycle
         envKeys:
           - IMAGE_RESULTS_RETENTION_POLICY_AGENT
+- image: registry.redhat.io/openshift-pipelines/pipelines-results-admin-rhel9@
+  replaceLocations:
+    envTargets:
+      - deploymentName: openshift-pipelines-operator
+        containerName: openshift-pipelines-operator-lifecycle
+        envKeys:
+          - IMAGE_RESULTS_DB_MIGRATE
 - image: registry.redhat.io/ubi9/openjdk-17@sha256:3672d18f899e61f111195aa82f32c002508e8de90a54daf43b8e887ff48ea54a
   replaceLocations:
     envTargets:

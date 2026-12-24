@@ -30,6 +30,7 @@ import (
 	"github.com/tektoncd/operator/pkg/reconciler/common"
 	"gotest.tools/v3/assert"
 	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -1123,4 +1124,153 @@ func countEnv(envs []corev1.EnvVar, name string) int {
 		}
 	}
 	return n
+}
+
+func TestUpdateEnvWithDBSecretNameOnJob(t *testing.T) {
+	watcher := deploymentWith(t, resultWatcherDeployment, []corev1.Container{{
+		Name: "watcher",
+		Env:  []corev1.EnvVar{{Name: DB_USER, Value: "keep"}},
+	}})
+	manifest, err := mf.ManifestFrom(mf.Slice([]unstructured.Unstructured{
+		*toUnstructured(t, dbMigrateJob()),
+		*watcher,
+	}))
+	assert.NilError(t, err)
+
+	updated, err := manifest.Transform(updateEnvWithDBSecretName(v1alpha1.ResultsAPIProperties{
+		DBSecretName:        "my_custom_secret",
+		DBSecretUserKey:     "user1",
+		DBSecretPasswordKey: "random-password",
+	}))
+	assert.NilError(t, err)
+
+	job := jobFrom(t, updated, "tekton-results-db-migrate")
+	env := job.Spec.Template.Spec.Containers[0].Env
+	assert.Equal(t, "my_custom_secret", env[0].ValueFrom.SecretKeyRef.Name)
+	assert.Equal(t, "user1", env[0].ValueFrom.SecretKeyRef.Key)
+	assert.Equal(t, "random-password", env[1].ValueFrom.SecretKeyRef.Key)
+	assert.Equal(t, "POSTGRES_USER", ContainerEnvKeys[DB_USER])
+	assert.Equal(t, "POSTGRES_PASSWORD", ContainerEnvKeys[DB_PASSWORD])
+	assert.Equal(t, "keep", deploymentContainers(t, &updated.Resources()[1])[0].Env[0].Value)
+}
+
+func TestStripJobTTL(t *testing.T) {
+	job := toUnstructured(t, dbMigrateJob())
+	assert.NilError(t, unstructured.SetNestedField(job.Object, int64(21600), "spec", "ttlSecondsAfterFinished"))
+	dep := deploymentWith(t, deploymentAPI, nil)
+	assert.NilError(t, unstructured.SetNestedField(dep.Object, int64(21600), "spec", "ttlSecondsAfterFinished"))
+
+	manifest, err := mf.ManifestFrom(mf.Slice([]unstructured.Unstructured{*job, *dep}))
+	assert.NilError(t, err)
+	updated, err := manifest.Transform(stripJobTTL)
+	assert.NilError(t, err)
+
+	_, found, err := unstructured.NestedFieldNoCopy(updated.Resources()[0].Object, "spec", "ttlSecondsAfterFinished")
+	assert.NilError(t, err)
+	assert.Equal(t, false, found)
+	kept, _, err := unstructured.NestedInt64(updated.Resources()[1].Object, "spec", "ttlSecondsAfterFinished")
+	assert.NilError(t, err)
+	assert.Equal(t, int64(21600), kept)
+}
+
+func TestCopyDBCAToJobs(t *testing.T) {
+	props := v1alpha1.ResultsAPIProperties{DBSSLMode: "verify-full", DBSSLRootCert: "/etc/tls/db/ca.crt"}
+	updated := copyCA(t, props)
+	job := jobFrom(t, updated, "tekton-results-db-migrate")
+	assert.Equal(t, "config", job.Spec.Template.Spec.Volumes[0].Name)
+	assert.Equal(t, "db-ca", job.Spec.Template.Spec.Volumes[1].Name)
+	assert.Equal(t, "/etc/tls/db", job.Spec.Template.Spec.Containers[0].VolumeMounts[1].MountPath)
+
+	err := copyDBCAToJobs(&updated, props)
+	assert.NilError(t, err)
+	job = jobFrom(t, updated, "tekton-results-db-migrate")
+	assert.Equal(t, 2, len(job.Spec.Template.Spec.Volumes))
+
+	for _, mode := range []string{"require", "verify-ca"} {
+		job = jobFrom(t, copyCA(t, v1alpha1.ResultsAPIProperties{DBSSLMode: mode, DBSSLRootCert: props.DBSSLRootCert}), "tekton-results-db-migrate")
+		assert.Equal(t, "db-ca", job.Spec.Template.Spec.Volumes[1].Name)
+	}
+	job = jobFrom(t, copyCA(t, v1alpha1.ResultsAPIProperties{DBSSLMode: "disable", DBSSLRootCert: props.DBSSLRootCert}), "tekton-results-db-migrate")
+	assert.Equal(t, 1, len(job.Spec.Template.Spec.Volumes))
+
+	bad := unstructured.Unstructured{Object: map[string]interface{}{
+		"apiVersion": "apps/v1",
+		"kind":       "Deployment",
+		"metadata":   map[string]interface{}{"name": deploymentAPI},
+		"spec":       "not-an-object",
+	}}
+	manifest, err := mf.ManifestFrom(mf.Slice([]unstructured.Unstructured{bad, *toUnstructured(t, dbMigrateJob())}))
+	assert.NilError(t, err)
+	assert.Assert(t, copyDBCAToJobs(&manifest, props) != nil)
+}
+
+func copyCA(t *testing.T, props v1alpha1.ResultsAPIProperties) mf.Manifest {
+	t.Helper()
+	job := dbMigrateJob()
+	job.Spec.Template.Spec.Volumes = []corev1.Volume{{
+		Name:         "config",
+		VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}},
+	}}
+	job.Spec.Template.Spec.Containers[0].VolumeMounts = []corev1.VolumeMount{{
+		Name: "config", MountPath: "/etc/tekton/results",
+	}}
+	api := toUnstructured(t, &appsv1.Deployment{
+		TypeMeta:   metav1.TypeMeta{APIVersion: "apps/v1", Kind: "Deployment"},
+		ObjectMeta: metav1.ObjectMeta{Name: deploymentAPI},
+		Spec: appsv1.DeploymentSpec{Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{
+			Containers: []corev1.Container{{
+				Name: apiContainerName,
+				VolumeMounts: []corev1.VolumeMount{
+					{Name: "tls", MountPath: "/etc/tls", ReadOnly: true},
+					{Name: "db-ca", MountPath: "/etc/tls/db", ReadOnly: true},
+				},
+			}},
+			Volumes: []corev1.Volume{
+				{Name: "tls", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: "tekton-results-tls"}}},
+				{Name: "db-ca", VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: "db-ca"}}},
+			},
+		}}},
+	})
+	manifest, err := mf.ManifestFrom(mf.Slice([]unstructured.Unstructured{*api, *toUnstructured(t, job)}))
+	assert.NilError(t, err)
+	assert.NilError(t, copyDBCAToJobs(&manifest, props))
+	return manifest
+}
+
+func dbMigrateJob() *batchv1.Job {
+	return &batchv1.Job{
+		TypeMeta:   metav1.TypeMeta{APIVersion: "batch/v1", Kind: "Job"},
+		ObjectMeta: metav1.ObjectMeta{Name: "tekton-results-db-migrate"},
+		Spec: batchv1.JobSpec{Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{
+			RestartPolicy: corev1.RestartPolicyNever,
+			Containers: []corev1.Container{{
+				Name: "db-migrate",
+				Env: []corev1.EnvVar{
+					{Name: DB_USER, ValueFrom: secretEnv("tekton-results-postgres", "POSTGRES_USER")},
+					{Name: DB_PASSWORD, ValueFrom: secretEnv("tekton-results-postgres", "POSTGRES_PASSWORD")},
+				},
+			}},
+		}}},
+	}
+}
+
+func secretEnv(name, key string) *corev1.EnvVarSource {
+	return &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
+		LocalObjectReference: corev1.LocalObjectReference{Name: name},
+		Key:                  key,
+	}}
+}
+
+func jobFrom(t *testing.T, manifest mf.Manifest, name string) *batchv1.Job {
+	t.Helper()
+	for _, resource := range manifest.Resources() {
+		if resource.GetName() != name {
+			continue
+		}
+		job := &batchv1.Job{}
+		assert.NilError(t, runtime.DefaultUnstructuredConverter.FromUnstructured(resource.Object, job))
+		return job
+	}
+	t.Fatalf("job %s not found", name)
+	return nil
 }

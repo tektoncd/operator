@@ -26,6 +26,7 @@ import (
 	"strings"
 
 	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
 
 	mf "github.com/manifestival/manifestival"
 	"github.com/tektoncd/operator/pkg/apis/operator/v1alpha1"
@@ -115,6 +116,9 @@ func (r *Reconciler) transform(ctx context.Context, manifest *mf.Manifest, comp 
 		common.AddConfiguration(instance.Spec.Config),
 		common.AddStatefulSetRestrictedPSA(),
 		common.DeploymentImages(resultImgs),
+		stripJobTTL,
+		common.JobImages(resultImgs),
+		common.AddJobRestrictedPSA(),
 		common.DeploymentEnvVarKubernetesMinVersion(),
 		common.StatefulSetImages(resultImgs),
 		common.AddConfigMapValues(tektonResultleaderElectionConfig, instance.Spec.Performance.PerformanceLeaderElectionConfig),
@@ -144,7 +148,9 @@ func (r *Reconciler) transform(ctx context.Context, manifest *mf.Manifest, comp 
 	if err := common.ExecuteAdditionalOptionsTransformer(ctx, manifest, instance.Spec.GetTargetNamespace(), instance.Spec.Options); err != nil {
 		return err
 	}
-	return nil
+	// spec.options can add the DB CA volume to the API Deployment.
+	// There is no jobs entry in AdditionalOptions, so copy that volume onto Jobs here.
+	return copyDBCAToJobs(manifest, instance.Spec.ResultsAPIProperties)
 }
 
 func enablePVCLogging(p v1alpha1.ResultsAPIProperties) mf.Transformer {
@@ -749,21 +755,34 @@ func replaceEnv(envs []corev1.EnvVar, prop map[string]string) {
 	}
 }
 
-// update api and retention-policy-agent env secret reference with db secret key and name
+// update api and retention-policy-agent and every Results Job env secret reference with db secret key and name
 func updateEnvWithDBSecretName(props v1alpha1.ResultsAPIProperties) mf.Transformer {
 	return func(u *unstructured.Unstructured) error {
-		if props.DBSecretName == "" || u.GetKind() != "Deployment" || u.GetName() == resultWatcherDeployment {
+		if props.DBSecretName == "" || (u.GetKind() != "Deployment" && u.GetKind() != "Job") ||
+			u.GetName() == resultWatcherDeployment {
 			return nil
 		}
 
-		dep := &appsv1.Deployment{}
-		err := k8sruntime.DefaultUnstructuredConverter.FromUnstructured(u.Object, dep)
-		if err != nil {
-			return err
+		var dep *appsv1.Deployment
+		var job *batchv1.Job
+		var containers []corev1.Container
+		switch u.GetKind() {
+		case "Deployment":
+			dep = &appsv1.Deployment{}
+			if err := k8sruntime.DefaultUnstructuredConverter.FromUnstructured(u.Object, dep); err != nil {
+				return err
+			}
+			containers = dep.Spec.Template.Spec.Containers
+		case "Job":
+			job = &batchv1.Job{}
+			if err := k8sruntime.DefaultUnstructuredConverter.FromUnstructured(u.Object, job); err != nil {
+				return err
+			}
+			containers = job.Spec.Template.Spec.Containers
 		}
 
 		// find the matching container and add env and secret name object
-		for containerIndex, container := range dep.Spec.Template.Spec.Containers {
+		for containerIndex, container := range containers {
 
 			// get existing env from the container
 			existingEnv := container.Env
@@ -771,14 +790,19 @@ func updateEnvWithDBSecretName(props v1alpha1.ResultsAPIProperties) mf.Transform
 				existingEnv = make([]corev1.EnvVar, 0)
 			}
 
+			secretKeys := map[string]string{
+				DB_USER:     ContainerEnvKeys[DB_USER],
+				DB_PASSWORD: ContainerEnvKeys[DB_PASSWORD],
+			}
+
 			// update the value of container keys with provided db secret key
 			if props.DBSecretUserKey != "" {
-				ContainerEnvKeys[DB_USER] = props.DBSecretUserKey
+				secretKeys[DB_USER] = props.DBSecretUserKey
 			}
 			if props.DBSecretPasswordKey != "" {
-				ContainerEnvKeys[DB_PASSWORD] = props.DBSecretPasswordKey
+				secretKeys[DB_PASSWORD] = props.DBSecretPasswordKey
 			}
-			for envKey, secretKey := range ContainerEnvKeys {
+			for envKey, secretKey := range secretKeys {
 				var newEnv corev1.EnvVar
 				if envKey == DB_USER {
 					newEnv = corev1.EnvVar{
@@ -819,11 +843,17 @@ func updateEnvWithDBSecretName(props v1alpha1.ResultsAPIProperties) mf.Transform
 				}
 			}
 			// update the changes into the actual container
-			dep.Spec.Template.Spec.Containers[containerIndex].Env = existingEnv
+			containers[containerIndex].Env = existingEnv
 			break
 		}
 
-		uObj, err := k8sruntime.DefaultUnstructuredConverter.ToUnstructured(dep)
+		var uObj map[string]interface{}
+		var err error
+		if dep != nil {
+			uObj, err = k8sruntime.DefaultUnstructuredConverter.ToUnstructured(dep)
+		} else {
+			uObj, err = k8sruntime.DefaultUnstructuredConverter.ToUnstructured(job)
+		}
 		if err != nil {
 			return err
 		}
@@ -960,4 +990,141 @@ func sortedFlagKeys(flags map[string]interface{}) []string {
 	// Keep deterministic order for installerset hashing / stable manifests.
 	sort.Strings(keys)
 	return keys
+}
+
+// copyDBCAToJobs adds the API's DB CA volume to Results Jobs when the DB
+// connection verifies TLS. Other SSL modes keep the Job spec unchanged.
+func copyDBCAToJobs(manifest *mf.Manifest, props v1alpha1.ResultsAPIProperties) error {
+	switch strings.ToLower(props.DBSSLMode) {
+	case "require", "verify-ca", "verify-full":
+	default:
+		return nil
+	}
+	if props.DBSSLRootCert == "" {
+		return nil
+	}
+	mount, volume, ok, err := dbCAMount(manifest, props.DBSSLRootCert)
+	if err != nil || !ok {
+		return err
+	}
+	updated, err := manifest.Transform(func(u *unstructured.Unstructured) error {
+		if u.GetKind() != "Job" {
+			return nil
+		}
+		job := &batchv1.Job{}
+		if err := k8sruntime.DefaultUnstructuredConverter.FromUnstructured(u.Object, job); err != nil {
+			return err
+		}
+		pod := &job.Spec.Template.Spec
+		added := false
+		for i := range pod.Containers {
+			if containerCoversCert(&pod.Containers[i], props.DBSSLRootCert) {
+				continue
+			}
+			pod.Containers[i].VolumeMounts = append(pod.Containers[i].VolumeMounts, mount)
+			added = true
+		}
+		if !added {
+			return nil
+		}
+		if !podHasVolume(pod, volume.Name) {
+			pod.Volumes = append(pod.Volumes, volume)
+		}
+		obj, err := k8sruntime.DefaultUnstructuredConverter.ToUnstructured(job)
+		if err != nil {
+			return err
+		}
+		u.SetUnstructuredContent(obj)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	*manifest = updated
+	return nil
+}
+
+// dbCAMount finds the API volume whose mount path covers certPath.
+// The longest match wins, so a user mount at /etc/tls/db is chosen over the
+// shipped mount at /etc/tls. ok is false when the API Deployment or that volume
+// is absent. err is set when the API Deployment object cannot be decoded.
+func dbCAMount(manifest *mf.Manifest, certPath string) (corev1.VolumeMount, corev1.Volume, bool, error) {
+	var dep *appsv1.Deployment
+	for _, u := range manifest.Resources() {
+		if u.GetKind() != "Deployment" || u.GetName() != deploymentAPI {
+			continue
+		}
+		dep = &appsv1.Deployment{}
+		if err := k8sruntime.DefaultUnstructuredConverter.FromUnstructured(u.Object, dep); err != nil {
+			return corev1.VolumeMount{}, corev1.Volume{}, false, err
+		}
+		break
+	}
+	if dep == nil {
+		return corev1.VolumeMount{}, corev1.Volume{}, false, nil
+	}
+	var api *corev1.Container
+	for i := range dep.Spec.Template.Spec.Containers {
+		if dep.Spec.Template.Spec.Containers[i].Name == apiContainerName {
+			api = &dep.Spec.Template.Spec.Containers[i]
+			break
+		}
+	}
+	if api == nil {
+		return corev1.VolumeMount{}, corev1.Volume{}, false, nil
+	}
+	best := -1
+	for i, candidate := range api.VolumeMounts {
+		if !mountCovers(candidate.MountPath, certPath) {
+			continue
+		}
+		if best < 0 || len(strings.TrimRight(candidate.MountPath, "/")) > len(strings.TrimRight(api.VolumeMounts[best].MountPath, "/")) {
+			best = i
+		}
+	}
+	if best < 0 {
+		return corev1.VolumeMount{}, corev1.Volume{}, false, nil
+	}
+	mount := api.VolumeMounts[best]
+	for _, volume := range dep.Spec.Template.Spec.Volumes {
+		if volume.Name == mount.Name {
+			return mount, volume, true, nil
+		}
+	}
+	return corev1.VolumeMount{}, corev1.Volume{}, false, nil
+}
+
+func mountCovers(mountPath, certPath string) bool {
+	mountPath = strings.TrimRight(mountPath, "/")
+	certPath = strings.TrimRight(certPath, "/")
+	if mountPath == "" || certPath == "" {
+		return false
+	}
+	return certPath == mountPath || strings.HasPrefix(certPath, mountPath+"/")
+}
+
+func containerCoversCert(container *corev1.Container, certPath string) bool {
+	for _, mount := range container.VolumeMounts {
+		if mountCovers(mount.MountPath, certPath) {
+			return true
+		}
+	}
+	return false
+}
+
+func podHasVolume(pod *corev1.PodSpec, name string) bool {
+	for _, volume := range pod.Volumes {
+		if volume.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+func stripJobTTL(u *unstructured.Unstructured) error {
+	if u.GetKind() != "Job" {
+		return nil
+	}
+	unstructured.RemoveNestedField(u.Object, "spec", "ttlSecondsAfterFinished")
+	return nil
 }

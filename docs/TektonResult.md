@@ -74,6 +74,18 @@ spec:
 
 These properties are analogous to the one in configmap of tekton results api `tekton-results-api-config` documented at [api.md](https://github.com/tektoncd/results/blob/4472848a0fb7c1473cfca8b647553170efac78a1/cmd/api/README.md)
 
+`db_enable_auto_migration` is deprecated. A Results release that ships versioned SQL migrations ignores `DB_ENABLE_AUTO_MIGRATION` and logs a startup warning. The operator still writes the value for releases that migrate when the API starts.
+
+### Database migration Job
+
+A Results release that contains `tekton-results-db-migrate` keeps TektonResult NotReady until that Job succeeds. The installer set message is the Job error. Read the log with:
+
+```bash
+kubectl logs -n <target-namespace> job/tekton-results-db-migrate
+```
+
+When the log says the schema is dirty, repair it with `results-admin force <version> --repaired` using the Results admin image and the same database configuration. Then delete the failed Job. The operator creates a replacement because it is still reconciling that failure. The operator does not run `force`.
+
 ### Further API settings
 
 Leave a field unset when the Results default is fine. The operator writes a set field into `tekton-results-api-config` and into the `api` container.
