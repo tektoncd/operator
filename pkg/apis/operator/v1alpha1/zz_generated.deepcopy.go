@@ -1125,6 +1125,11 @@ func (in *PipelineProperties) DeepCopyInto(out *PipelineProperties) {
 		*out = new(bool)
 		**out = **in
 	}
+	if in.EnableArtifacts != nil {
+		in, out := &in.EnableArtifacts, &out.EnableArtifacts
+		*out = new(bool)
+		**out = **in
+	}
 	in.PipelineMetricsProperties.DeepCopyInto(&out.PipelineMetricsProperties)
 	in.TracingProperties.DeepCopyInto(&out.TracingProperties)
 	in.OptionalPipelineProperties.DeepCopyInto(&out.OptionalPipelineProperties)

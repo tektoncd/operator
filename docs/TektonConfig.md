@@ -60,6 +60,7 @@ spec:
     disable-working-directory-overwrite: true
     disable-inline-spec: "pipeline,pipelinerun,taskrun"
     enable-api-fields: beta
+    enable-artifacts: false
     enable-bundles-resolver: true
     enable-cel-in-whenexpression: false
     enable-cluster-resolver: true
