@@ -505,6 +505,12 @@ var schemaYAML = typed.YAMLObject(`types:
     - name: digitalocean
       type:
         namedType: com.github.cert-manager.cert-manager.pkg.apis.acme.v1.ACMEIssuerDNS01ProviderDigitalOcean
+    - name: nameservers
+      type:
+        list:
+          elementType:
+            scalar: string
+          elementRelationship: atomic
     - name: rfc2136
       type:
         namedType: com.github.cert-manager.cert-manager.pkg.apis.acme.v1.ACMEIssuerDNS01ProviderRFC2136
@@ -734,6 +740,9 @@ var schemaYAML = typed.YAMLObject(`types:
         namedType: com.github.cert-manager.cert-manager.pkg.apis.meta.v1.SecretKeySelector
       default: {}
     - name: profile
+      type:
+        scalar: string
+    - name: renewalInformationSource
       type:
         scalar: string
     - name: server
@@ -1901,6 +1910,9 @@ var schemaYAML = typed.YAMLObject(`types:
         scalar: string
       default: ""
     - name: url
+      type:
+        scalar: string
+    - name: workspaceID
       type:
         scalar: string
 - name: com.github.cert-manager.cert-manager.pkg.apis.certmanager.v1.VenafiTPP
