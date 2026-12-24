@@ -155,25 +155,32 @@ func (i *InstallerSetClient) cleanupSubType(ctx context.Context, isType string, 
 		return err
 	}
 
-	if len(list.Items) == 0 {
-		logger.Debugf("no installerSets found for %s, nothing to clean up", isType)
+	// The main type always has a static set as well, so only the sets of the
+	// subtype count.
+	var names []string
+	for _, is := range list.Items {
+		if strings.Contains(is.GetName(), isSubType) {
+			names = append(names, is.GetName())
+		}
+	}
+
+	if len(names) == 0 {
+		logger.Debugf("no %s installerSets found for %s, nothing to clean up", isSubType, isType)
 		return nil
 	}
 
-	if len(list.Items) > 1 {
-		logger.Warnf("found %d installerSets for %s when expecting at most 1, cleaning up all matching %s",
-			len(list.Items), isType, isSubType)
+	if len(names) > 1 {
+		logger.Warnf("found %d %s installerSets for %s when expecting at most 1, cleaning up all of them",
+			len(names), isSubType, isType)
 	}
 
-	for _, is := range list.Items {
-		if strings.Contains(is.GetName(), isSubType) {
-			logger.Debugf("deleting %s installer set: %s", isType, is.GetName())
-			err = i.clientSet.Delete(ctx, is.GetName(), metav1.DeleteOptions{
-				PropagationPolicy: &deletePropagationPolicy,
-			})
-			if err != nil {
-				return fmt.Errorf("failed to delete %s set: %s", isType, is.GetName())
-			}
+	for _, name := range names {
+		logger.Debugf("deleting %s installer set: %s", isType, name)
+		err = i.clientSet.Delete(ctx, name, metav1.DeleteOptions{
+			PropagationPolicy: &deletePropagationPolicy,
+		})
+		if err != nil {
+			return fmt.Errorf("failed to delete %s set: %s", isType, name)
 		}
 	}
 	return nil
