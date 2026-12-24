@@ -104,6 +104,9 @@ You can find more about the Resources and its available configurations in their 
 
 To understand how Tekton Operator works, you can find the details [here](TektonOperator.md)
 
+For capacity planning and investigating storage pressure from Tekton workloads,
+see [Measuring and estimating etcd usage](./etcd-usage.md).
+
 ## Tektoncd Operator Releases
 
   [Tektoncd Releases](./release/README.md)

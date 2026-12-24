@@ -337,6 +337,8 @@ These fields are optional and there is no default values. If user passes them, o
 
 A high level descriptions are given here. To get the detailed information please visit pipelines documentation, [High Availability Support](https://tekton.dev/docs/pipelines/enabling-ha/), and [Performance Configuration](https://tekton.dev/docs/pipelines/tekton-controller-performance-configuration/)
 
+See [Measuring and estimating etcd usage](./etcd-usage.md) to compare workload
+write counts and estimated payload sizes before and after tuning.
 
 * `disable-ha` - enable or disable ha feature, defaults in pipelines controller is `disable-ha=false`
 * `buckets` - buckets is the number of buckets used to partition key space of each reconciler. If this number is M and the replica number of the controller is N, the N replicas will compete for the M buckets. The owner of a bucket will take care of the reconciling for the keys partitioned into that bucket. The maximum value of `buckets` at this time is `10`. default value in pipeline controller is `1`
