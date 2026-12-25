@@ -378,7 +378,7 @@ spec:
 
     ### Components
 
-    - Tekton Pipelines: v1.15.7
+    - Tekton Pipelines: v1.15.8
     - Tekton Triggers: v0.37.5
     - Pipelines as Code: v0.50.5
     - Tekton Chains: v0.29.13
