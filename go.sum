@@ -4267,8 +4267,8 @@ github.com/syndtr/goleveldb v1.0.1-0.20220721030215-126854af5e6d h1:vfofYNRScrDd
 github.com/syndtr/goleveldb v1.0.1-0.20220721030215-126854af5e6d/go.mod h1:RRCYJbIwD5jmqPI9XoAFR0OcDxqUctll6zUj/+B4S48=
 github.com/tchap/go-patricia/v2 v2.3.3 h1:xfNEsODumaEcCcY3gI0hYPZ/PcpVv5ju6RMAhgwZDDc=
 github.com/tchap/go-patricia/v2 v2.3.3/go.mod h1:VZRHKAb53DLaG+nA9EaYYiaEx6YztwDlLElMsnSHD4k=
-github.com/tektoncd/pipeline v1.12.5 h1:B+CoAlXfaypvr5JbA4W60/50NJps5h95GfBNu9O8cHE=
-github.com/tektoncd/pipeline v1.12.5/go.mod h1:kq0Zbk6dvpVqO05uOG5BD5mQITT0vBhJMwkXmbcpkGw=
+github.com/tektoncd/pipeline v1.12.6 h1:NfadL0w0w7LySY4VmYfYAy1cO9UOEYyDLO9B9NKDWgs=
+github.com/tektoncd/pipeline v1.12.6/go.mod h1:9FA+erUzDrENtzN+bse9H2DeT5D2cHfk2EfSyZo3R1U=
 github.com/tektoncd/plumbing v0.0.0-20250805154627-25448098dea2 h1:v4UPEbe6MEto5i4ELtiXWBxUAUIAWL5U1DznfPhi4WE=
 github.com/tektoncd/plumbing v0.0.0-20250805154627-25448098dea2/go.mod h1:BC6F3DlZc+wpUT9YcwG9MoSfb4tUiH2olB9xYoIsB4I=
 github.com/tektoncd/pruner v0.4.5 h1:b/ixERsYRCVpkRtwDp04r9Vp1jVzXHisWOwsRUsBG5k=
