@@ -1,6 +1,6 @@
 chains:
   github: tektoncd/chains
-  version: v0.30.3
+  version: v0.30.4
 dashboard:
   github: tektoncd/dashboard
   version: v0.75.0
@@ -15,7 +15,7 @@ multicluster-proxy-aae:
   version: v0.1.1
 pipeline:
   github: tektoncd/pipeline
-  version: v1.19.0
+  version: v1.20.0
 pipelines-as-code:
   github: tektoncd/pipelines-as-code
   version: v0.55.0
