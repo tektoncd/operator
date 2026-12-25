@@ -440,10 +440,10 @@ spec:
 
     ### Components
 
-    - Tekton Pipelines: v1.18.1
+    - Tekton Pipelines: v1.18.2
     - Tekton Triggers: v0.38.1
     - Pipelines as Code: v0.54.2
-    - Tekton Chains: v0.30.3
+    - Tekton Chains: v0.30.4
     - Tekton Results (tech-preview): v0.21.0
     - Manual Approval Gate (tech-preview): v0.9.3
     - Tekton Pruner: v0.4.5
