@@ -80,7 +80,7 @@ spec:
   steps:
 
   - name: container-registy-auth
-    image: cgr.dev/chainguard/crane:latest-dev@sha256:939ef4ab896afbd30eee29b993eb85900d61bd894819bf3b38cc10b505d28dcd
+    image: cgr.dev/chainguard/crane:latest-dev@sha256:0f2d3065770c70299a30ba4f8068e0bf61a67f74d4a42fc71312184b9dcb029d
     script: |
       #!/bin/sh
       set -ex
@@ -99,7 +99,7 @@ spec:
       cp ${DOCKER_CONFIG} /workspace/${KUBE_DISTRO}-docker-config.json
 
   - name: rewrite-devel-in-source
-    image: ghcr.io/tektoncd/plumbing/ko@sha256:8f028466b1ae97519ffc0a5ed827715296ca41eadca49b8436e9e1d886d03e66
+    image: ghcr.io/tektoncd/plumbing/ko@sha256:b86764165139b2aaa76ff4fb12332f8a3874ab28fa966305b27ffe548174f78e
     script: |
       #!/usr/bin/env sh
       set -ex
@@ -120,7 +120,7 @@ spec:
       fi
 
   - name: run-kustomize-ko
-    image: ghcr.io/tektoncd/plumbing/ko@sha256:8f028466b1ae97519ffc0a5ed827715296ca41eadca49b8436e9e1d886d03e66
+    image: ghcr.io/tektoncd/plumbing/ko@sha256:b86764165139b2aaa76ff4fb12332f8a3874ab28fa966305b27ffe548174f78e
     env:
     - name: KO_DOCKER_REPO
       value: $(params.imageRegistry)/$(params.imageRegistryPath)
@@ -186,7 +186,7 @@ spec:
       sed -i -E -e 's/(app.kubernetes.io\/version): "?devel"?/\1: "$(params.versionTag)"/g' -e 's/(operator.tekton.dev\/release): "?devel"?/\1: "$(params.versionTag)"/g' -e 's/(version): "?devel"?/\1: "$(params.versionTag)"/g' ${OUTPUT_RELEASE_DIR}/${FILENAME_PREFIX}release.yaml
       sed -i -E -e 's/(app.kubernetes.io\/version): "?devel"?/\1: "$(params.versionTag)"/g' -e 's/(operator.tekton.dev\/release): "?devel"?/\1: "$(params.versionTag)"/g' -e 's/(version): "?devel"?/\1: "$(params.versionTag)"/g' ${OUTPUT_RELEASE_DIR}/${FILENAME_PREFIX}release.notags.yaml
   - name: koparse
-    image: ghcr.io/tektoncd/plumbing/koparse@sha256:d1d4934a6cc2c33628161e9ecadbfe968c47b34fb3eff3529480587eff08742a
+    image: ghcr.io/tektoncd/plumbing/koparse@sha256:469d30b5d94bebf793014432cde1d920c6d908e9a3aca73bb04dcff4fd54987e
     script: |
       set -ex
 
@@ -220,7 +220,7 @@ spec:
         ${PRESERVE_IMPORT_PATH} > /workspace/built_images
 
   - name: tag-images
-    image: cgr.dev/chainguard/crane:latest-dev@sha256:939ef4ab896afbd30eee29b993eb85900d61bd894819bf3b38cc10b505d28dcd
+    image: cgr.dev/chainguard/crane:latest-dev@sha256:0f2d3065770c70299a30ba4f8068e0bf61a67f74d4a42fc71312184b9dcb029d
     script: |
       #!/bin/sh
       set -ex
