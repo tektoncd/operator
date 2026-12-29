@@ -37,6 +37,7 @@ type Config struct {
 	Events                 *Events
 	Tracing                *Tracing
 	WaitExponentialBackoff *WaitExponentialBackoff
+	ArtifactStorage        *ArtifactStorage
 }
 
 // FromContext extracts a Config from the provided context.
@@ -63,6 +64,12 @@ func FromContextOrDefaults(ctx context.Context) *Config {
 		Events:                 DefaultEvents.DeepCopy(),
 		Tracing:                DefaultTracing.DeepCopy(),
 		WaitExponentialBackoff: DefaultWaitExponentialBackoff.DeepCopy(),
+		ArtifactStorage: &ArtifactStorage{
+			Backend:            DefaultBackend,
+			InlineThreshold:    DefaultInlineThreshold,
+			OCIAttachReferrers: true,
+			OCITagPattern:      DefaultTagPattern,
+		},
 	}
 }
 
@@ -70,6 +77,39 @@ func FromContextOrDefaults(ctx context.Context) *Config {
 // new context with the Config attached.
 func ToContext(ctx context.Context, c *Config) context.Context {
 	return context.WithValue(ctx, cfgKey{}, c)
+}
+
+// DeepCopy returns a deep copy of the Config struct.
+func (c *Config) DeepCopy() *Config {
+	if c == nil {
+		return nil
+	}
+	out := &Config{}
+	if c.Defaults != nil {
+		out.Defaults = c.Defaults.DeepCopy()
+	}
+	if c.FeatureFlags != nil {
+		out.FeatureFlags = c.FeatureFlags.DeepCopy()
+	}
+	if c.Metrics != nil {
+		out.Metrics = c.Metrics.DeepCopy()
+	}
+	if c.SpireConfig != nil {
+		out.SpireConfig = c.SpireConfig.DeepCopy()
+	}
+	if c.Events != nil {
+		out.Events = c.Events.DeepCopy()
+	}
+	if c.Tracing != nil {
+		out.Tracing = c.Tracing.DeepCopy()
+	}
+	if c.WaitExponentialBackoff != nil {
+		out.WaitExponentialBackoff = c.WaitExponentialBackoff.DeepCopy()
+	}
+	if c.ArtifactStorage != nil {
+		out.ArtifactStorage = c.ArtifactStorage.DeepCopy()
+	}
+	return out
 }
 
 // Store is a typed wrapper around configmap.Untyped store to handle our configmaps.
@@ -92,6 +132,7 @@ func NewStore(logger configmap.Logger, onAfterStore ...func(name string, value i
 				GetEventsConfigName():                 NewEventsFromConfigMap,
 				GetTracingConfigName():                NewTracingFromConfigMap,
 				GetWaitExponentialBackoffConfigName(): NewWaitExponentialBackoffFromConfigMap,
+				GetArtifactStorageConfigName():        NewArtifactStorageFromConfigMap,
 			},
 			onAfterStore...,
 		),
@@ -136,6 +177,15 @@ func (s *Store) Load() *Config {
 	if waitExponentialBackoff == nil {
 		waitExponentialBackoff = DefaultWaitExponentialBackoff.DeepCopy()
 	}
+	artifactStorage := s.UntypedLoad(GetArtifactStorageConfigName())
+	if artifactStorage == nil {
+		artifactStorage = &ArtifactStorage{
+			Backend:            DefaultBackend,
+			InlineThreshold:    DefaultInlineThreshold,
+			OCIAttachReferrers: true,
+			OCITagPattern:      DefaultTagPattern,
+		}
+	}
 
 	return &Config{
 		Defaults:               defaults.(*Defaults).DeepCopy(),
@@ -145,5 +195,6 @@ func (s *Store) Load() *Config {
 		SpireConfig:            spireconfig.(*sc.SpireConfig).DeepCopy(),
 		Events:                 events.(*Events).DeepCopy(),
 		WaitExponentialBackoff: waitExponentialBackoff.(*WaitExponentialBackoff).DeepCopy(),
+		ArtifactStorage:        artifactStorage.(*ArtifactStorage).DeepCopy(),
 	}
 }
