@@ -22,7 +22,6 @@ fsGroup:
   type: MustRunAs
 groups:
 - system:cluster-admins
-priority: 10
 readOnlyRootFilesystem: false
 requiredDropCapabilities:
 - MKNOD

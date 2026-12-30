@@ -18,6 +18,15 @@ Linux capability to be requested by workloads. Historically, these relaxed
 permissions were provided to all Tekton workloads to support use cases like 
 building container images via Tekton.
 
+Although `pipelines-scc` is the default SCC attached to the `pipeline` service
+account, it does not set an explicit priority, so OpenShift treats its priority
+as `0`. When a pod can use multiple SCCs, OpenShift sorts those SCCs by
+priority and then by restrictiveness. Therefore, `restricted-v2` is evaluated
+before `pipelines-scc`: pods compatible with `restricted-v2` use it and receive
+a UID from the namespace range, while workloads that need `pipelines-scc`'s
+elevated permissions, such as Buildah running as UID `0` with `SETFCAP`, fall
+back to `pipelines-scc`.
+
 This document describes how to configure the default SCC and other SCC 
 related configurations to better suit user's Tekton workloads.
 
