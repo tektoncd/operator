@@ -24,6 +24,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"knative.dev/pkg/configmap"
 	"knative.dev/pkg/controller"
+	"knative.dev/pkg/injection"
 	"knative.dev/pkg/logging"
 	"knative.dev/pkg/webhook/configmaps"
 	"knative.dev/pkg/webhook/resourcesemantics"
@@ -76,6 +77,10 @@ func NewDefaultingAdmissionController(ctx context.Context, cmw configmap.Watcher
 }
 
 func NewValidationAdmissionController(ctx context.Context, cmw configmap.Watcher) *controller.Impl {
+	// Admission requests are served with an independent context. Carry the
+	// startup REST config into validation so cluster-aware validators, such as
+	// TektonConfig SCC validation, can create their API clients.
+	restConfig := injection.GetConfig(ctx)
 	return validation.NewAdmissionController(ctx,
 
 		// Name of the resource webhook.
@@ -87,9 +92,10 @@ func NewValidationAdmissionController(ctx context.Context, cmw configmap.Watcher
 		// The resources to validate and default.
 		types,
 
-		// A function that infuses the context passed to Validate/SetDefaults with custom metadata.
+		// A function that infuses the context passed to Validate with the
+		// startup-injected REST config.
 		func(ctx context.Context) context.Context {
-			return ctx
+			return injection.WithConfig(ctx, restConfig)
 		},
 
 		// Whether to disallow unknown fields.
