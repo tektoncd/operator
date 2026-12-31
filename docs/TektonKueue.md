@@ -8,7 +8,8 @@ The cluster-scoped `TektonKueue` custom resource installs and manages
 
 Install these APIs before enabling Tekton Kueue:
 
-- [Kueue](https://kueue.sigs.k8s.io/)
+- [Kueue](https://kueue.sigs.k8s.io/) v0.15 or later, which serves
+  `kueue.x-k8s.io/v1beta2`
 - [cert-manager](https://cert-manager.io/docs/installation/)
 
 On an OpenShift hub that uses the `acm` [fleet manager](#fleet-manager), the
