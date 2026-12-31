@@ -158,9 +158,10 @@ func (r *Reconciler) ensureDependenciesInstalled(TektonKueue *v1alpha1.TektonKue
 	}
 
 	// Tekton Kueue's webhook gets its certificates from cert-manager, so nothing
-	// is installed until cert-manager and Kueue are both there.
+	// is installed until cert-manager and Kueue are both there. The Kueue version
+	// is the one that Tekton Kueue's controller uses.
 	discoveryClient := r.kubeClientSet.Discovery()
-	for _, gv := range []string{"cert-manager.io/v1", "kueue.x-k8s.io/v1beta1"} {
+	for _, gv := range []string{"cert-manager.io/v1", "kueue.x-k8s.io/v1beta2"} {
 		if _, err := discoveryClient.ServerResourcesForGroupVersion(gv); err != nil {
 			TektonKueue.Status.MarkDependencyMissing(fmt.Sprintf("API %s does not exist. Please install %s", gv, gv))
 			return err

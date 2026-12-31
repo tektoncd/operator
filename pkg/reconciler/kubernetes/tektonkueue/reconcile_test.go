@@ -81,9 +81,11 @@ func TestDependencies(t *testing.T) {
 		apis    []string
 		missing string
 	}{
-		{name: "installed", apis: []string{"cert-manager.io/v1", "kueue.x-k8s.io/v1beta1"}},
-		{name: "cert-manager missing", apis: []string{"kueue.x-k8s.io/v1beta1"}, missing: "cert-manager.io/v1"},
-		{name: "kueue missing", apis: []string{"cert-manager.io/v1"}, missing: "kueue.x-k8s.io/v1beta1"},
+		{name: "installed", apis: []string{"cert-manager.io/v1", "kueue.x-k8s.io/v1beta2"}},
+		{name: "kueue serves both versions", apis: []string{"cert-manager.io/v1", "kueue.x-k8s.io/v1beta1", "kueue.x-k8s.io/v1beta2"}},
+		{name: "cert-manager missing", apis: []string{"kueue.x-k8s.io/v1beta2"}, missing: "cert-manager.io/v1"},
+		{name: "kueue missing", apis: []string{"cert-manager.io/v1"}, missing: "kueue.x-k8s.io/v1beta2"},
+		{name: "kueue too old", apis: []string{"cert-manager.io/v1", "kueue.x-k8s.io/v1beta1"}, missing: "kueue.x-k8s.io/v1beta2"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			kube := k8sfake.NewSimpleClientset()
